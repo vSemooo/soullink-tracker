@@ -75,6 +75,15 @@ class Handler(BaseHTTPRequestHandler):
             s = STATE["session"]
             from urllib.parse import urlparse, parse_qs
             want = parse_qs(urlparse(self.path).query).get("mode", [""])[0]
+            try:
+                cfg_now = dict(sl.load_settings(), **({"mode": want} if want else {}))
+                if s and s.store:
+                    with s.store.lock:
+                        runs.ensure_numbers(sl.APP_DIR, s.store.run.s)
+                else:
+                    runs.ensure_numbers(sl.APP_DIR, None, runs.run_path(sl.APP_DIR, cfg_now))
+            except Exception:
+                pass
             self._json({
                 "settings": public_settings(sl.load_settings()),
                 "running": bool(s), "mode": s.mode if s else None,

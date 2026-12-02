@@ -313,6 +313,7 @@ def make_handler(store, code, run_ctx=None):
                 out = {"manage": manage, "archived": []}
                 if run_ctx is not None:
                     with store.lock:
+                        runs.ensure_numbers(run_ctx[0], store.run.s)
                         out["current"] = runs.summary(store.run.s)
                     out["archived"] = runs.list_archived(run_ctx[0])
                 self._json(out)

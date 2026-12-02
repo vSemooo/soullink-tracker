@@ -162,12 +162,12 @@ function runLine(r){return r.solo?`Nuzlocke · ${r.game} · ${r.players.length?r
 let lastRuns='';
 function renderRuns(s){
   const r=s.run;
-  $('runcur').innerHTML=r?`<b>${esc(runLine(r))}</b><span class="hint">angelegt ${fmtDate(r.created)} · zuletzt ${fmtDate(r.last)}</span>`:'<span class="hint">Noch kein Run – wird beim ersten Start automatisch angelegt.</span>';
+  $('runcur').innerHTML=r?`<b>Run ${r.nr||'?'} · ${esc(runLine(r))}</b><span class="hint">angelegt ${fmtDate(r.created)} · zuletzt ${fmtDate(r.last)}</span>`:'<span class="hint">Noch kein Run – wird beim ersten Start automatisch angelegt.</span>';
   const join=s.running&&s.mode==='join';
   $('newrun').disabled=join;$('runhint').textContent=join?'Den Run verwaltet der Host – neuen Run bitte bei ihm starten.':'Der aktuelle Run wird automatisch mit Datum archiviert und kann unten jederzeit wiederhergestellt werden.';
   const key=JSON.stringify(s.runs)+join;if(key===lastRuns)return;lastRuns=key;
   $('oldcount').textContent=s.runs.length;
-  $('runlist').innerHTML=s.runs.length?s.runs.map(x=>`<div class="runitem"><div><b>${esc(runLine(x))}</b><span class="hint">${fmtDate(x.created)} – ${fmtDate(x.last)}</span></div><button class="btn" type="button" data-restore="${esc(x.file)}"${join?' disabled':''}>Wiederherstellen</button></div>`).join(''):'<span class="hint">Noch keine alten Runs.</span>';
+  $('runlist').innerHTML=s.runs.length?s.runs.map(x=>`<div class="runitem"><div><b>Run ${x.nr||'?'} · ${esc(runLine(x))}</b><span class="hint">${fmtDate(x.created)} – ${fmtDate(x.last)}</span></div><button class="btn" type="button" data-restore="${esc(x.file)}"${join?' disabled':''}>Wiederherstellen</button></div>`).join(''):'<span class="hint">Noch keine alten Runs.</span>';
 }
 const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function runAction(path,body){showErr('');const r=await (await fetch(path,{method:'POST',body:JSON.stringify(Object.assign({mode},body||{}))})).json();if(r.error){showErr(r.error);alertRun(r.error)}lastRuns='';state()}

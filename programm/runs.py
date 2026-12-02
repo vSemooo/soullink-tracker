@@ -34,7 +34,7 @@ def summary(state):
     return {"game": TITLES.get(state.get("game"), "Spiel noch offen"), "players": names, "paare": paare, "tote": tote,
             "solo": bool(state.get("solo")),
             "gebiete": len(state.get("areas", {})), "created": state.get("created"), "last": last,
-            "gameover": bool(state.get("gameover"))}
+            "gameover": bool(state.get("gameover")), "nr": state.get("nr")}
 
 
 def load(path):
@@ -49,14 +49,44 @@ def current(app_dir, cfg):
     return summary(st) if st else None
 
 
+def ensure_numbers(app_dir, cur_state=None, cur_path=None):
+    """Jeder Run bekommt eine feste Nummer (Run 1, Run 2 …): ältere zuerst, neue Runs die nächste freie."""
+    d = archive_dir(app_dir)
+    items = []
+    for fn in os.listdir(d):
+        if fn.endswith(".json"):
+            st = load(os.path.join(d, fn))
+            if st is not None:
+                items.append((st, os.path.join(d, fn)))
+    if cur_state is not None:
+        items.append((cur_state, None))            # läuft gerade: wird vom Tracker selbst gespeichert
+    elif cur_path and os.path.exists(cur_path):
+        st = load(cur_path)
+        if st is not None:
+            items.append((st, cur_path))
+    missing = [x for x in items if not x[0].get("nr")]
+    if not missing:
+        return
+    nxt = max([x[0].get("nr") or 0 for x in items] + [0]) + 1
+    for st, path in sorted(missing, key=lambda x: x[0].get("created") or 0):
+        st["nr"] = nxt
+        nxt += 1
+        if path:
+            try:
+                json.dump(st, open(path, "w", encoding="utf-8"), ensure_ascii=False)
+            except OSError:
+                pass
+
+
 def list_archived(app_dir):
     d = archive_dir(app_dir)
     out = []
-    for fn in sorted(os.listdir(d), reverse=True):
+    for fn in os.listdir(d):
         if fn.endswith(".json"):
             st = load(os.path.join(d, fn))
             if st:
                 out.append({"file": fn, **summary(st)})
+    out.sort(key=lambda r: (r.get("nr") or 0, r.get("created") or 0), reverse=True)
     return out
 
 

@@ -509,14 +509,14 @@ function fmtT(t){if(!t)return'–';const d=new Date(t*1000);return d.toLocaleDat
 function runLine(r){return `${esc(r.solo?'Nuzlocke':'Soul Link')} · ${esc(r.game)} · ${esc(r.players.join(' & ')||'noch kein Spieler')} · ${r.paare} ${r.solo?'gefangen':'Paare'} · ${r.tote} Tote${r.gameover?' · Game Over':''}`}
 function renderRuns(){
   const R=RUNS;let h='';
-  if(R.current)h+=`<div><b>Aktuell:</b> ${runLine(R.current)}<div class="sub">angelegt ${fmtT(R.current.created)}</div></div>`;
+  if(R.current)h+=`<div><b>Aktuell: Run ${R.current.nr||'?'}</b> · ${runLine(R.current)}<div class="sub">angelegt ${fmtT(R.current.created)}</div></div>`;
   if(!R.manage){h+='<span class="sub">Den Run wechseln kann nur der Host – auf seinem PC über diese Seite oder das Startfenster.</span>'}
   else{
     h+=runAsk?`<div class="sub">Der aktuelle Run wird mit Datum archiviert und kann unten jederzeit zurückgeholt werden.</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="mini" data-run="new">Ja, neuen Run starten</button><button class="mini" data-run="cancel">Abbrechen</button></div>`
       :'<button class="mini" data-run="ask">Neuen Run starten</button>';
     h+=R.archived.length?`<div class="sub">Alte Runs (zum Wechseln anklicken – der aktuelle wird dabei archiviert):</div>`+
-      R.archived.map(r=>`<div style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span class="sub" style="min-width:0">${fmtT(r.created)} · ${runLine(r)}</span><button class="mini" style="flex:none" data-runfile="${esc(r.file)}">Wechseln</button></div>`).join('')
+      R.archived.map(r=>`<div style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span class="sub" style="min-width:0"><b style="color:var(--ink)">Run ${r.nr||'?'}</b> · ${runLine(r)}<br>${fmtT(r.created)}</span><button class="mini" style="flex:none" data-runfile="${esc(r.file)}">Wechseln</button></div>`).join('')
       :'<span class="sub">Noch keine alten Runs.</span>';
   }
   if(runMsg)h+=`<div class="sub" style="color:var(--red)">${esc(runMsg)}</div>`;
