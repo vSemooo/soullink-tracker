@@ -208,7 +208,17 @@ let FILT=FILT_SL;
 (function(){const m=location.hash.match(/code=([^&]*)/);if(m){try{localStorage.setItem('sl_code',decodeURIComponent(m[1]))}catch(e){}history.replaceState(null,'',location.pathname)}})();
 function getCode(){try{return localStorage.getItem('sl_code')||''}catch(e){return ''}}
 function setCode(v){try{localStorage.setItem('sl_code',v)}catch(e){}}
-function hue(order){return `hsl(${(order*67)%360} 70% 50%)`}
+// Paarfarben: die Paare im Team bekommen 6 klar unterscheidbare Farben, alle anderen die restlichen
+const PAL_TEAM=['#e5484d','#f5a524','#3e8ef7','#30a46c','#a35cf0','#e054a8'];
+const PAL_REST=['#14b8c4','#c2a37a','#8fd14f','#7b8cff','#ff8a65','#d4c22a','#b0bec5','#ad7bd6'];
+let PCOL={};
+function buildPairColors(){PCOL={};if(!S)return;
+  const inTeam=a=>['p1','p2'].some(k=>a[k]&&(S.players[k]?.team||[]).some(m=>m.pid===a[k].pid));
+  const live=S.areas.filter(a=>a.status==='verbunden'||(S.solo&&a.p1&&a.p1.result==='gefangen'&&!a.p1.dead));
+  let i=0,j=0;
+  for(const a of live.filter(inTeam).sort((x,y)=>x.order-y.order))PCOL[a.label]=PAL_TEAM[i++%PAL_TEAM.length];
+  for(const a of live.filter(a=>!inTeam(a)).sort((x,y)=>x.order-y.order))PCOL[a.label]=PAL_REST[j++%PAL_REST.length];}
+function hue(order){const a=S&&S.areas.find(x=>x.order===order);return (a&&PCOL[a.label])||`hsl(${(order*67)%360} 60% 50%)`}
 async function post(action){
   const r=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:getCode(),action})});
   const j=await r.json(); if(j.error){flash(j.error);const ae=document.activeElement;if(ae&&ae.blur)ae.blur()} load();
@@ -444,7 +454,7 @@ function partnerLine(m){if(S.solo)return '';const x=pairOf(m.pid);if(!x||!x.part
   if(x.partner.result!=='gefangen')return `<div class="plink">🔗 ${esc(x.a.name)}: Partner ${x.partner.result==='laufend'?'im Kampf':'fehlt ('+esc(x.partner.result)+')'}</div>`;
   const w=whereOf(x.other,x.partner);
   return `<div class="plink">🔗 Seelenband mit <b>${esc(x.partner.nick||x.partner.name)}</b> von ${esc(S.players[x.other]?.name||'?')} <span class="where w-${w}">${WH[w]}</span> · ${esc(x.a.name)}</div>`}
-function render(){if(!S)return;
+function render(){if(!S)return;buildPairColors();
   STAT=S.solo?STAT_SOLO:STAT_SL;FILT=S.solo?FILT_SOLO:FILT_SL;$('pairbox').hidden=!!S.solo;
   const t=(S.solo?'Nuzlocke · ':'Soul Link · ')+(G.title||'');if($('title').textContent!==t){$('title').textContent=t;document.title=t}
   renderPairs();renderBank();renderCounts();renderDuo();renderDetails();renderBadges();renderAlerts();renderTop();renderAreas();renderSide();}
