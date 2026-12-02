@@ -318,8 +318,10 @@ def make_handler(store, code, run_ctx=None):
                 self._json(out)
             elif self.path == "/api/gamedata":
                 g = store.run.g
-                self._json({k: g[k] for k in ("game", "title", "species", "locations", "type_names", "natures",
-                                              "abilities", "items", "moves")})
+                out = {k: g[k] for k in ("game", "title", "species", "locations", "type_names", "natures",
+                                         "abilities", "items", "moves")}
+                out["egg_givers"] = g.get("egg_givers") or {}
+                self._json(out)
             else:
                 self._json({"error": "nicht gefunden"}, 404)
 
