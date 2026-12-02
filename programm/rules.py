@@ -583,6 +583,7 @@ def view(run):
     warnings = []
     pairs_in_team = []
     mismatch = []                       # (Gebiet, Seite im Team, Seite in der Box)
+    pw = {"p1": [], "p2": []}      # Regelverstöße je Spieler (kurz, für die Anzeige am Namen)
     illegal = {"p1": [], "p2": []}      # Team-Pokémon, die raus müssen
     for a in sorted(s["areas"].values(), key=lambda x: x["order"]):
         if a["label"] == -2:
@@ -601,6 +602,8 @@ def view(run):
                     if inn:
                         e = a[slot]
                         illegal[slot].append(e)
+                        pw[slot].append({"t": f"{e['nick'] or e['name']} ist {'tot' if status == 'tot' else 'gesperrt (Partner fehlt)'} und im Team",
+                                         "tip": f"{e['nick'] or e['name']} in die Box legen."})
                         warnings.append(f"{run.pname(slot)}: {e['nick'] or e['name']} ({a['name']}) ist "
                                         f"{'tot' if status == 'tot' else 'nicht verbunden (Gebiet verloren)'} und darf nicht im Team sein.")
             elif status == "verbunden":
@@ -610,7 +613,13 @@ def view(run):
             elif status in ("wartet", "laufend"):
                 slot = "p1" if in1 else "p2"
                 e = a[slot]
+                oth = s["players"].get(run.other(slot), {})
+                if a["label"] >= EGG_BASE and any(m.get("is_egg") and m.get("egg") == a["label"] - EGG_BASE
+                                                  for m in oth.get("team", []) + oth.get("box", [])):
+                    continue        # Partner hat das gleiche Ei, es ist nur noch nicht geschlüpft
                 illegal[slot].append(e)
+                pw[slot].append({"t": f"{e['nick'] or e['name']} hat noch keinen Partner",
+                                 "tip": f"Erst benutzen, wenn {run.pname(run.other(slot))} in {a['name']} auch gefangen hat."})
                 warnings.append(f"{run.pname(slot)}: {e['nick'] or e['name']} ({a['name']}) hat noch keinen Partner – "
                                 f"erst benutzen, wenn {run.pname(run.other(slot))} dort auch gefangen hat.")
     nm = lambda e: e.get("nick") or e.get("name") or run.species_name(e.get("species", 0))
@@ -643,6 +652,9 @@ def view(run):
                 bring = (f"{run.pname(sout)} tauscht ein Teammitglied gegen {nm(y)}{where} "
                          f"(dessen Partner muss dann auch raus)")
         used.add(a["name"])
+        tip = f"{bring} – oder {run.pname(sin)} legt {nm(x)} in die Box."
+        pw[sin].append({"t": f"{nm(x)} im Team, Partner {nm(y)} nicht", "tip": tip})
+        pw[sout].append({"t": f"{nm(y)} fehlt im Team (Partner {nm(x)} ist drin)", "tip": tip})
         warnings.append(f"Seelenband {a['name']}: {bring} – oder {run.pname(sin)} legt {nm(x)} in die Box.")
     # ---- Level-Cap ----
     caps_view = {}
@@ -660,6 +672,7 @@ def view(run):
         if st.get("level_cap", True):
             for m in p.get("team", []):
                 if not m.get("is_egg") and (m.get("level") or 0) > cap:
+                    pw[slot].append({"t": f"{nm(m)} über Level-Cap (Lv. {m['level']} > {cap})", "tip": f"Cap gilt bis zur {nxt}."})
                     warnings.append(f"Level-Cap: {p['name']}s {nm(m)} ist Lv. {m['level']} – Cap für die {nxt}: "
                                     f"Lv. {cap}.")
     banned = {}
@@ -672,16 +685,22 @@ def view(run):
             if m["pid"] in banned:
                 x, where = banned[m["pid"]]
                 grund = "war nicht die erste Begegnung" if x["note"] == "weitere Begegnung" else "ist ein Dupe"
+                pw[slot].append({"t": f"{m.get('nick') or x['name']} {grund}", "tip": "Zählt nicht – nicht benutzen."})
                 warnings.append(f"{p['name']}: {m.get('nick') or x['name']} ({where}) {grund} und zählt nicht – nicht benutzen.")
     known = {e["pid"] for a in s["areas"].values() for e in [a.get("p1"), a.get("p2")] + a.get("extra", []) if e}
     for slot, p in s["players"].items():
         for m in p.get("team", []):
             if m["pid"] not in known and not m.get("is_egg"):
+                pw[slot].append({"t": f"{run.species_name(m['species'])} keinem Gebiet zugeordnet",
+                                 "tip": "Unter „Begegnung nachtragen“ oder in der Meldung zuordnen."})
                 warnings.append(f"{p['name']}: {run.species_name(m['species'])} im Team ist keinem Gebiet zugeordnet.")
     counts = {}
     for r in areas:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
-    players = {k: dict(p, cap=caps_view.get(k), challenge=run.started(k)) for k, p in s["players"].items()}
+    deaths = {k: sum(1 for a in s["areas"].values() for e in [a.get(k)]
+                     if e and e.get("dead") and e.get("dead_cause") != "Seelenband") for k in ("p1", "p2")}
+    players = {k: dict(p, cap=caps_view.get(k), challenge=run.started(k), violations=pw.get(k, []),
+                       deaths=deaths.get(k, 0)) for k, p in s["players"].items()}
     return {"players": players, "areas": areas, "warnings": warnings, "prompts": s["prompts"],
             "log": s["log"][-80:], "settings": st, "gameover": s["gameover"], "counts": counts, "now": time.time(),
             "game": s.get("game"), "solo": bool(s.get("solo")),

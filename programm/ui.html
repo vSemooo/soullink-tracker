@@ -99,6 +99,40 @@ table.stats tr.sum td{font-weight:500;border-bottom:0}
 .moves span{border:1px solid var(--line);border-radius:7px;padding:2px 7px;display:flex;justify-content:space-between;gap:6px}
 .moves em{font-style:normal;color:var(--mute)}
 .stx{color:var(--warn)}.act{color:var(--red)}.bup{color:var(--red)!important}.bdn{color:#2f7de1!important}
+.badgebar{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 16px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.badges{display:flex;gap:10px;flex-wrap:wrap}
+.bdg{display:grid;justify-items:center;gap:3px;width:64px;text-align:center}
+.bdg i{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:14px;
+  background:color-mix(in srgb,var(--mute) 18%,var(--panel));color:var(--mute);border:2px solid color-mix(in srgb,var(--mute) 35%,transparent)}
+.bdg.on i{background:var(--bc);color:#111;border-color:color-mix(in srgb,var(--bc) 60%,#fff);box-shadow:0 0 0 3px color-mix(in srgb,var(--bc) 25%,transparent)}
+.bdg.half i{border:2px dashed var(--bc);color:var(--ink)}
+.bdg span{font-size:11px;color:var(--mute);line-height:1.2}.bdg.on span{color:var(--ink)}
+.capbox{margin-left:auto;text-align:right}.capbox b{font-size:22px}.capbox .sub{display:block}
+.mon.egg{background:var(--panel)}.mon .eggi{font-size:34px;line-height:56px;height:52px}
+.hbtn{background:#2a2d34;color:#eef0f3;border-color:#3a3e47}
+.counts+.hbtn{margin-left:8px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;z-index:60;padding:16px}.modal[hidden]{display:none}
+.dlg{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 20px 18px;width:min(580px,100%);max-height:85vh;overflow:auto}
+.dlgtop{display:flex;justify-content:space-between;align-items:center;gap:12px}.dlgtop h2{margin:0;font-size:18px}
+.dlg ol{margin:10px 0 0;padding-left:22px;display:grid;gap:7px;font-size:14px}
+.areal{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--mute)}.areal i{width:10px;height:10px;border-radius:50%;background:var(--pc,var(--mute));flex:none}
+table.stats tr.up td{color:var(--red)}table.stats tr.dn td{color:#4f8ff7}
+.eggcard{display:flex;gap:10px;align-items:center}.eggcard .eggi{font-size:34px}
+.bt{width:100%;border-collapse:collapse}.bt th{text-align:left;color:var(--mute);font-weight:400;font-size:13px;padding:4px 8px}
+.bt td{vertical-align:middle;padding:5px 8px;border-top:1px solid var(--line)}
+.bt tr.brow{cursor:pointer}.bt tr.brow:hover td,.bt tr.brow.sel td{background:color-mix(in srgb,var(--pc,#888) 10%,transparent)}
+.bt tr.brow td:first-child{border-left:5px solid var(--pc,var(--line))}
+.bm{display:inline-flex;align-items:center;gap:6px}.bm img{width:44px;height:44px;image-rendering:pixelated;margin:-8px 0}
+.bdet td{padding:10px 8px}.bdet .dgrid{margin:0}
+.box[data-col]>h2{cursor:pointer;user-select:none}
+.box[data-col]>h2:before{content:"▾";display:inline-block;width:14px;color:var(--mute);transition:transform .15s}
+.box.collapsed>h2:before{transform:rotate(-90deg)}
+.box.collapsed>:not(h2){display:none!important}.box.collapsed>h2{border-bottom:0}.box.collapsed>h2 .tog,.box.collapsed>h2 .filters{display:none}
+.pcard{display:flex;flex-direction:column}.pcard .team{margin-top:auto}
+.pmeta{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.deaths{font-size:13px;font-weight:500;padding:2px 9px;border-radius:99px;background:color-mix(in srgb,var(--dead) 22%,transparent);color:var(--ink)}
+.viol{display:grid;gap:3px;background:color-mix(in srgb,var(--red) 13%,var(--panel));border:1px solid color-mix(in srgb,var(--red) 45%,transparent);border-radius:10px;padding:7px 10px;font-size:13px}
+.viol b{color:var(--red)}.viol .vtip{color:var(--mute);font-style:normal;font-size:12px}
 .capl{font-size:14px}.capl span{color:var(--mute);font-size:13px}.capover{color:var(--red);font-weight:700}
 .evo{font-size:13px;display:grid;gap:2px}.evo b{font-weight:500}.evo .soon{color:var(--ok);font-weight:500}
 .kv{font-size:13px;color:var(--mute)}.kv b{color:var(--ink);font-weight:500}
@@ -134,25 +168,26 @@ table.stats tr.sum td{font-weight:500;border-bottom:0}
 </style>
 </head>
 <body>
-<header><div class="ball"></div><h1 id="title">Soul Link</h1><div class="counts" id="counts"></div></header>
+<header><div class="ball"></div><h1 id="title">Soul Link</h1><div class="counts" id="counts"></div><button class="mini hbtn" data-rules="open">ⓘ Regeln</button></header>
+<div class="modal" id="rulesdlg" hidden><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="rulesh"><div class="dlgtop"><h2 id="rulesh">Regeln</h2><button class="mini" data-rules="close" aria-label="Schließen">✕</button></div><ol id="ruleslist"></ol></div></div>
 <main>
   <section class="alerts" id="topalert"></section>
   <div id="toast" role="alert" aria-live="assertive"></div>
+  <section class="badgebar" id="badgebar" hidden></section>
   <section class="duo" id="duo"></section>
-  <section class="box" id="pairbox"><h2>Seelenbande <span class="tog" id="ptog"></span></h2><div id="pairs"></div></section>
-  <section class="box"><h2>Team-Details <span class="tog" id="dtog"></span></h2><div id="details"></div></section>
-  <section class="box"><h2>Bank (PC-Boxen) <span class="tog" id="btog"></span></h2><div id="bank"></div></section>
+  <section class="box" id="pairbox" data-col="pairs"><h2>Seelenbande <span class="tog" id="ptog"></span></h2><div id="pairs"></div></section>
+  <section class="box" data-col="details"><h2>Team-Details <span class="tog" id="dtog"></span></h2><div id="details"></div></section>
+  <section class="box" data-col="bank"><h2>Bank <span class="sub" id="bsub"></span></h2><div id="bank"></div></section>
   <section class="alerts" id="alerts"></section>
   <div class="cols">
-    <section class="box">
+    <section class="box" data-col="areas">
       <h2>Gebiete <span class="filters" id="filters"></span></h2>
       <div id="areas"></div>
     </section>
     <aside style="display:grid;gap:16px">
-      <section class="box"><h2>Verlauf</h2><div class="log" id="log"></div></section>
-      <section class="box"><h2>Begegnung nachtragen</h2><div class="rules" id="manual"></div></section>
-      <section class="box"><h2>Regeln</h2><div class="rules" id="rules"></div></section>
-      <section class="box"><h2>Run</h2><div class="rules" id="runbox"><span class="sub">Lädt …</span></div></section>
+      <section class="box" data-col="manual"><h2>Begegnung nachtragen</h2><div class="rules" id="manual"></div></section>
+      <div id="rules" hidden></div>
+      <section class="box" data-col="run"><h2>Run</h2><div class="rules" id="runbox"><span class="sub">Lädt …</span></div></section>
     </aside>
   </div>
 </main>
@@ -190,20 +225,36 @@ function renderDuo(){
     const p=S.players[k];
     if(!p) return `<div class="pcard"><div class="pname"><span class="dot"></span>${S.solo?'Wartet auf dein Spiel':'Wartet auf Spieler '+(k==='p1'?1:2)}</div><div class="sub">${S.solo?'Starte melonDS und lade deinen Spielstand – der Tracker erkennt das Spiel dann von selbst.':k==='p1'?'Startet melonDS und ladet euren Spielstand – der Tracker erkennt das Spiel dann von selbst.':'Dein Partner startet den Tracker mit „Ich spiele mit“ und lädt sein Spiel in melonDS.'}</div><div class="team">${'<div class="mon empty"></div>'.repeat(6)}</div></div>`;
     const on=p.connected!==false && (S.now-p.seen)<12;
-    let b='';
-    if(p.battle&&p.battle.mons){b=`<div class="battle">Kampf: ${p.battle.mons.map(m=>esc((G.species[m.species]||'?')+' Lv. '+m.level)).join(', ')} · ${esc(locName(p.battle.label))}</div>`}
-    else if(p.battle&&p.battle.trainer){b=`<div class="battle">Trainerkampf läuft</div>`}
-    const team=(p.team||[]).map(m=>{const c=pairColor(m.pid);const pct=m.maxhp?Math.round(100*m.hp/m.maxhp):0;
+    const b='';
+    const team=pairSort(p.team).map(m=>{const c=pairColor(m.pid);const pct=m.maxhp?Math.round(100*m.hp/m.maxhp):0;
       const px=pairOf(m.pid);const tip=px&&px.partner?'Seelenband mit '+(px.partner.nick||px.partner.name)+' ('+px.a.name+')':'';
+      if(m.is_egg)return `<div class="mon egg"><div class="eggi">🥚</div><div class="n">Ei</div><div class="l">ungeschlüpft</div></div>`;
       return `<div class="mon${m.hp===0?' dead':''}" title="${esc(tip)}" style="${c?'--pc:'+c:''}">${img(m.species)}<div class="n">${esc(m.nick||G.species[m.species])}</div><div class="l">Lv. ${esc(m.level)}</div><div class="hp"><b style="width:${pct}%;${pct<25?'background:var(--red)':''}"></b></div></div>`}).join('');
     const fill='<div class="mon empty"></div>'.repeat(Math.max(0,6-(p.team||[]).length));
-    return `<div class="pcard"><div class="pname"><span class="dot${on?' on':''}"></span>${esc(p.name)}</div>
-      <div class="sub">${on?'online':'offline'} · ${esc(locName(p.label))} · zuletzt ${ago(p.seen)}</div>${p.challenge===false?`<div class="capl">⏳ Challenge startet mit der ersten wilden Begegnung <button class="mini" data-startch="${k}">Jetzt starten</button></div>`:''}${p.cap?`<div class="capl">${p.cap.badges} Orden · Level-Cap <b>${p.cap.cap}</b> <span>(${esc(p.cap.next)})</span></div>`:''}${b}<div class="team">${team}${fill}</div></div>`;
+    const vio=(p.violations||[]);
+    const vh=vio.length?`<div class="viol" role="status"><b>⚠ ${vio.length===1?'Regelverstoß':vio.length+' Regelverstöße'}</b>${vio.map(v=>typeof v==='string'?`<span>${esc(v)}</span>`:`<span>${esc(v.t)}${v.tip?`<br><em class="vtip">→ ${esc(v.tip)}</em>`:''}</span>`).join('')}</div>`:'';
+    return `<div class="pcard"><div class="pname"><span class="dot${on?' on':''}"></span>${esc(p.name)}<span class="deaths" title="Pokémon, die bei ${esc(p.name)} gestorben sind (ohne Seelenband-Tode)">💀 ${p.deaths||0}</span></div>${vh}
+      <div class="sub">${on?'online':'offline'} · ${esc(locName(p.label))} · zuletzt ${ago(p.seen)}</div>${p.challenge===false?`<div class="capl">⏳ Challenge startet mit der ersten wilden Begegnung <button class="mini" data-startch="${k}">Jetzt starten</button></div>`:''}${b}<div class="team">${team}${fill}</div></div>`;
   });
   $('duo').innerHTML=S.solo?html[0]:html[0]+'<div class="cable"><i></i></div>'+html[1];
   $('duo').classList.toggle('solo',!!S.solo);
 }
 
+const BADGES={platin:[['Kohleorden','Veit','#b6a136'],['Waldorden','Silvana','#7ac74c'],['Reliktorden','Lamina','#8c6fc0'],['Bergorden','Hilda','#d0493f'],['Fennorden','Marinus','#6390f0'],['Minenorden','Adam','#b7b7ce'],['Firnorden','Frida','#96d9d6'],['Lichtorden','Volkner','#f7d02c']],
+ b2:[['Grundorden','Cheren','#c9c8a0'],['Giftorden','Mica','#b55ab3'],['Käferorden','Artie','#a6b91a'],['Voltorden','Kamilla','#f7d02c'],['Orden','Turner','#e2bf65'],['Jetorden','Géraldine','#a98ff3'],['Legendenorden','Lysander','#7d55f5'],['Wellenorden','Benson','#6390f0']]};
+function renderBadges(){
+  const ps=Object.values(S.players).filter(p=>p.cap);const bar=$('badgebar');
+  if(!ps.length){bar.hidden=true;return}
+  const list=BADGES[S.game||G.game]||BADGES.platin;
+  const lo=Math.min(...ps.map(p=>p.cap.badges)),hi=Math.max(...ps.map(p=>p.cap.badges));
+  const ahead=ps.filter(p=>p.cap.badges===hi).map(p=>p.name).join(' & ');
+  const tok=list.map(([bn,leader,c],i)=>{const cls=i<lo?'on':i<hi?'half':'';
+    const tip=i<lo?bn+' – erhalten':i<hi?bn+' – bisher nur '+ahead:bn+' – Arenaleiter '+leader;
+    return `<div class="bdg ${cls}" style="--bc:${c}" title="${esc(tip)}"><i>${i+1}</i><span>${esc(leader)}</span></div>`}).join('');
+  const cp=ps.reduce((a,p)=>p.cap.cap<a.cap.cap?p:a);
+  bar.innerHTML=`<div class="badges">${tok}</div><div class="capbox"><span class="sub">Level-Cap</span><b>${cp.cap.cap}</b><span class="sub">${lo<list.length?`nächster Kampf: ${esc(list[lo][1])} (${lo+1}. Arena)`:esc(cp.cap.next)}</span></div>`;
+  bar.hidden=false;
+}
 function renderTop(){let h='';FLASH=FLASH.filter(f=>f.until>Date.now());
   if(S&&S.new_save){const n=esc(S.new_save.name);
     h=`<div class="alert q"><span><b>Neuer Spielstand bei ${n} erkannt</b> (andere Trainer-ID als in diesem Run). Bis du entscheidest, trägt der Tracker für ${n} nichts ein.</span>
@@ -221,7 +272,6 @@ function renderAlerts(){
       <select data-prsel="${esc(pr.id)}" aria-label="Gebiet">${opts}</select>
       <button class="mini" data-pr="${esc(pr.id)}" data-d="count">Als Begegnung zählen</button>
       <button class="mini" data-pr="${esc(pr.id)}" data-d="known">Ignorieren</button></div>`}
-  for(const w of S.warnings){h+=`<div class="alert w">${esc(w)}</div>`}
   $('alerts').innerHTML=h;
 }
 
@@ -254,15 +304,18 @@ function renderAreas(){
       <td><span class="st ${a.status}">${STAT[a.status]||esc(a.status)}</span></td><td><button class="mini" data-open="${esc(key)}" aria-expanded="${open}">${open?'Schließen':'Bearbeiten'}</button></td></tr>${menu}`}).join('')}</tbody></table>`;
 }
 
+const RULES_SL=['Nur die erste Begegnung pro Gebiet zählt.','Dupes-Klausel: Entwicklungslinien, die einer von euch schon gefangen hat (auch die Starter), zählen nicht – dann zählt die nächste Begegnung.','Shiny-Klausel: Shinys verbrauchen kein Gebiet.','Seelenband: Die Pokémon eines Gebiets sind verbunden und immer gemeinsam im Team oder gemeinsam in der Box.','Stirbt eines, ist auch der Partner tot. Fehlt einem die Begegnung (Flucht, besiegt), ist das Paar gesperrt.','Statics, Legendäre, Umherstreifer und Eier zählen als eigenes Gebiet.','Level-Cap: kein Team-Pokémon über dem Level des nächsten Arenaleiters.','Die Challenge beginnt erst mit der ersten wilden Begegnung – der Rivalenkampf davor zählt nicht.','Ein Pokémon mit 0 KP gilt als tot, auch wenn der Tracker den K.O. live verpasst hat.','Verliert einer einen Kampf (alle besiegt), ist der Run vorbei.'];
+const RULES_SOLO=['Nur die erste Begegnung pro Gebiet zählt.','Dupes-Klausel: Entwicklungslinien, die du schon gefangen hast, zählen nicht – dann zählt die nächste Begegnung.','Shiny-Klausel: Shinys verbrauchen kein Gebiet.','Besiegte Pokémon sind tot und dürfen nicht mehr benutzt werden.','Statics, Legendäre, Umherstreifer und Eier zählen als eigenes Gebiet.','Level-Cap: kein Team-Pokémon über dem Level des nächsten Arenaleiters.','Die Challenge beginnt erst mit der ersten wilden Begegnung – der Rivalenkampf davor zählt nicht.','Ein Pokémon mit 0 KP gilt als tot, auch wenn der Tracker den K.O. live verpasst hat.','Verlierst du einen Kampf (alle besiegt), ist der Run vorbei.'];
+function pairSort(mons){const ord=m=>{if(m.is_egg)return 1e9;const x=areaOf(m.pid);return x?(x.a.order??0):1e8};
+  return (mons||[]).map((m,i)=>[m,i]).sort((a,b)=>ord(a[0])-ord(b[0])||a[1]-b[1]).map(x=>x[0])}
 function renderSide(){
-  $('log').innerHTML=S.log.slice().reverse().map(l=>`<p><time>${new Date(l.t*1000).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})}</time><b>${esc(S.players[l.slot]?.name||'')}</b> ${esc(l.text)}</p>`).join('')||'<p class="sub">Noch nichts passiert.</p>';
-  const R=[['first_only','Nur die erste Begegnung pro Gebiet zählt'],['dupes','Dupes-Klausel: bereits gefangene Entwicklungslinie zählt nicht'],['shiny','Shiny-Klausel: Shinys verbrauchen kein Gebiet'],['team_sync','Seelenband: Partner immer gemeinsam im Team'],['statics_separate','Statics, Legendäre und Umherstreifer zählen als eigenes Gebiet'],['level_cap','Level-Cap: Warnung, wenn ein Team-Pokémon über dem Level des nächsten Arenaleiters liegt'],['late_start','Challenge beginnt erst mit der ersten wilden Begegnung (Rivalenkampf vorher zählt nicht)'],['dupes_partner','Dupes-Klausel zählt auch die Fänge des Partners'],['dupes_failed','Dupes-Klausel zählt auch verpasste und tote Begegnungen'],['faint_safety','Sicherheitsnetz: Pokémon mit 0 KP im Team gilt als tot, auch wenn der K.O. live verpasst wurde']];
-  const RR=S.solo?R.filter(([k])=>k!=='team_sync'&&k!=='dupes_partner'):R;
-  if($('rules').dataset.solo!==String(!!S.solo)){$('rules').dataset.built='';$('rules').dataset.solo=String(!!S.solo)}
-  if(!$('rules').dataset.built){
-    $('rules').innerHTML=RR.map(([k,l])=>`<label><input type="checkbox" data-rule="${k}"> <span>${l}</span></label>`).join('')+
-      (S.solo?'<input id="code" type="hidden">':`<label style="display:grid;gap:4px"><span class="sub">Raum-Code (für Änderungen, wie beim Start angegeben)</span><input id="code" autocomplete="off"></label>`);
-    $('rules').dataset.built=1;$('code').value=getCode();
+  if(!$('rules').dataset.built||$('rules').dataset.solo!==String(!!S.solo)){
+    const R=S.solo?RULES_SOLO:RULES_SL;
+    $('ruleslist').innerHTML=R.map(r=>`<li>${esc(r)}</li>`).join('');
+    $('rules').innerHTML=S.solo?'<input id="code" type="hidden">':'';
+    $('rules').dataset.built=1;$('rules').dataset.solo=String(!!S.solo);
+    if(!S.solo&&!$('code')){$('runbox').insertAdjacentHTML('afterend','<label class="rules" style="display:grid;gap:4px;margin-top:10px"><span class="sub">Raum-Code (wird über „Tracker öffnen“ automatisch gesetzt)</span><input id="code" autocomplete="off"></label>')}
+    if($('code'))$('code').value=getCode();
   }
   if(!$('manual').dataset.built&&G.locations.length){
     const opt=(arr,skip0)=>arr.map((n,i)=>skip0&&i===0?'':`<option value="${i}">${esc(n)}</option>`).join('');
@@ -282,7 +335,6 @@ function renderSide(){
   }
   if($('m_slot')&&document.activeElement!==$('m_slot')){const cur=$('m_slot').value;$('m_slot').innerHTML=['p1','p2'].filter(k=>S.players[k]).map(k=>`<option value="${k}">${esc(S.players[k].name)}</option>`).join('');if(cur)$('m_slot').value=cur;
     const none=!$('m_slot').options.length;$('m_wait').hidden=!none;document.querySelector('[data-act="manual"]').disabled=none}
-  for(const [k] of RR){const el=document.querySelector(`[data-rule="${k}"]`);if(el&&document.activeElement!==el)el.checked=!!S.settings[k]}
 }
 
 function renderCounts(){const c=S.counts||{};
@@ -321,17 +373,17 @@ function natInfo(n){if(n==null)return null;const up=1+((n/5)|0),dn=1+(n%5);retur
 function renderDetails(){
   $('dtog').innerHTML=DT.map(([k,l])=>`<label><input type="checkbox" data-dv="${k}"${DV[k]?' checked':''}>${l}</label>`).join('');
   const cols=(S.solo?['p1']:['p1','p2']).filter(k=>S.players[k]).map(k=>{const p=S.players[k];
-    const mons=(p.team||[]).map(m=>monCard(Object.assign({},m,{_cap:p.cap&&p.cap.cap}))).join('')||'<div class="empty-msg">Noch kein Team erkannt.</div>';
+    const mons=pairSort(p.team).map(m=>monCard(Object.assign({},m,{_cap:p.cap&&p.cap.cap}))).join('')||'<div class="empty-msg">Noch kein Team erkannt.</div>';
     return `<div class="dcol"><h3>${esc(p.name)}</h3><div class="dmons">${mons}</div></div>`});
   $('details').innerHTML=cols.length?`<div class="dgrid">${cols.join('')}</div>`:'<div class="empty-msg">Noch keine Spieler verbunden.</div>';
 }
 function monCard(m){{
-      if(m.is_egg)return `<div class="dmon"><div class="dhead"><div><div class="t">Ei</div></div></div></div>`;
+      if(m.is_egg){const x=areaOf(m.pid);return `<div class="dmon"><div class="dhead"><span class="eggi" style="font-size:34px;width:56px;text-align:center">🥚</span><div><div class="t">Ei</div><div class="s">noch nicht geschlüpft – Werte erscheinen danach</div></div></div></div>`}
       const c=pairColor(m.pid),N=natInfo(m.nature);
       let h=`<div class="dmon${m.hp===0?' dead':''}" style="${c?'--pc:'+c:''}"><div class="dhead">${img(m.species)}<div><div class="t">${esc(m.nick||G.species[m.species])}</div><div class="s">${esc(G.species[m.species]||'')} · Lv. ${esc(m.level)} ${m.maxhp?` · KP ${esc(m.hp)}/${esc(m.maxhp)}`:''}${statusTxt(m.status)?' · <b class="stx">'+statusTxt(m.status)+'</b>':''}${m.active?' · <b class="act">im Kampf</b>':''}</div></div></div>`;
       if(m.active&&m.boosts){const bs=m.boosts.map((v,i)=>[i,v-6]).filter(([i,v])=>i>0&&v);if(bs.length)h+=`<div class="kv">Kampfwerte: ${bs.map(([i,v])=>`<b class="${v>0?'bup':'bdn'}">${BST[i]} ${v>0?'+':'−'}${Math.abs(v)}</b>`).join(' · ')}</div>`}
-      h+=partnerLine(m);
-      if(DV.wesen&&N)h+=`<div class="nat">Wesen: <b>${esc(N.name)}</b> ${N.up?`· <span class="up">+${STN[N.up]}</span> <span class="dn">−${STN[N.dn]}</span>`:'· neutral'}</div>`;
+      {const x=areaOf(m.pid);if(x)h+=`<div class="areal" style="${c?'--pc:'+c:''}"><i></i>${esc(x.a.name)}</div>`}
+      if(DV.wesen&&N)h+=`<div class="nat">Wesen: <b>${esc(N.name)}</b>${N.up?'':' · neutral'}</div>`;
       if(DV.extra)h+=`<div class="kv">Fähigkeit: <b>${esc((G.abilities||[])[m.ability]||'–')}${m.hidden_ability?' (versteckt)':''}</b> · Item: <b>${esc(m.item?(G.items||[])[m.item]||m.item:'–')}</b></div>`;
       if((DV.iv||DV.ev||DV.wert)&&m.ivs){
         let t='<table class="stats"><thead><tr><th></th>'+(DV.iv?'<th>IS</th>':'')+(DV.ev?'<th>EV</th>':'')+(DV.wert?'<th>Wert</th>':'')+'</tr></thead><tbody>';
@@ -348,16 +400,25 @@ let bankOpen={},hideDead=false;
 try{hideDead=localStorage.getItem('sl_hidedead')==='1'}catch(e){}
 function areaOf(pid){for(const a of S.areas){for(const k of ['p1','p2']){if(a[k]&&a[k].pid===pid)return {a,e:a[k]}}}for(const a of S.areas){const x=(a.extra||[]).find(x=>x.pid===pid);if(x)return {a,e:x,extra:true}}return null}
 function renderBank(){
-  $('btog').innerHTML=`<label><input type="checkbox" data-hd="1"${hideDead?' checked':''}>Tote ausblenden</label>`;
-  const cols=(S.solo?['p1']:['p1','p2']).filter(k=>S.players[k]).map(k=>{const p=S.players[k];
-    let box=(p.box||[]).map(m=>({m,ae:areaOf(m.pid)}));
-    if(hideDead)box=box.filter(x=>!(x.ae&&x.ae.e.dead));
-    const nTot=(p.box||[]).filter(m=>{const x=areaOf(m.pid);return x&&x.e.dead}).length;
-    const items=box.map(({m,ae})=>{const c=pairColor(m.pid),dead=ae&&ae.e.dead;
-      return `<button class="bmon${dead?' dead':''}${bankOpen[k]===m.pid?' sel':''}" data-bank="${k}|${m.pid}" style="${c?'--pc:'+c:''}" title="Box ${m.box+1}">${img(m.species)}<span class="n">${esc(m.nick||G.species[m.species])}</span><span class="l">Lv. ${esc(m.level)}${dead?' · tot':''}</span><span class="a">${esc(ae?ae.a.name+(ae.extra?' (zählt nicht)':''):'nicht zugeordnet')}</span></button>`}).join('');
-    const sel=(p.box||[]).find(m=>m.pid===bankOpen[k]);
-    return `<div class="dcol"><h3>${esc(p.name)} <span class="sub">· ${(p.box||[]).length} in der Box${nTot?` · ${nTot} tot`:''}</span></h3>${items?`<div class="bgrid">${items}</div>`:'<div class="empty-msg">Box ist leer.</div>'}${sel?`<div class="bsel">${monCard(Object.assign({},sel,{_cap:p.cap&&p.cap.cap}))}</div>`:''}</div>`});
-  $('bank').innerHTML=cols.length?`<div class="dgrid">${cols.join('')}</div>`:'<div class="empty-msg">Noch keine Spieler verbunden.</div>';
+  const slots=(S.solo?['p1']:['p1','p2']).filter(k=>S.players[k]);
+  if(!slots.length){$('bank').innerHTML='<div class="empty-msg">Noch keine Spieler verbunden.</div>';$('bsub').textContent='';return}
+  const inBox=(k,pid)=>(S.players[k]?.box||[]).find(m=>m.pid===pid);
+  const rows=[];
+  for(const a of S.areas){
+    if(S.solo){const e=a.p1;if(!e||e.result!=='gefangen'||e.dead)continue;const m=inBox('p1',e.pid);if(m)rows.push({a,ms:[m]});continue}
+    if(a.status!=='verbunden')continue;
+    const m1=inBox('p1',a.p1?.pid),m2=inBox('p2',a.p2?.pid);
+    if(m1&&m2)rows.push({a,ms:[m1,m2]});
+  }
+  $('bsub').textContent=`– ${rows.length} ${S.solo?'lebende Pokémon':'lebende Paare'} in der Box · Tote und gesperrte stehen unter „Seelenbande“`;
+  if(S.solo)$('bsub').textContent=`– ${rows.length} lebende Pokémon in der Box`;
+  const bm=m=>`<span class="bm">${img(m.species)}<b>${esc(m.nick||G.species[m.species])}</b><span class="sub">Lv. ${esc(m.level)}</span></span>`;
+  let h=`<table class="bt"><thead><tr>${slots.map(k=>`<th>${esc(S.players[k].name)}</th>`).join('')}<th>Gebiet</th></tr></thead><tbody>`;
+  for(const r of rows){const c=pairColor(r.ms[0].pid)||'';const key=r.a.label;const open=bankOpen.row===key;
+    h+=`<tr class="brow${open?' sel':''}" data-brow="${key}" style="${c?'--pc:'+c:''}">${r.ms.map(m=>`<td>${bm(m)}</td>`).join('')}<td>${esc(r.a.name)}</td></tr>`;
+    if(open)h+=`<tr class="bdet"><td colspan="${slots.length+1}"><div class="dgrid">${r.ms.map((m,i)=>`<div class="dcol">${monCard(Object.assign({},m,{_cap:S.players[slots[i]].cap&&S.players[slots[i]].cap.cap}))}</div>`).join('')}</div></td></tr>`}
+  h+='</tbody></table>';
+  $('bank').innerHTML=rows.length?h:'<div class="empty-msg">Keine lebenden '+(S.solo?'Pokémon':'Paare')+' in der Box.</div>';
 }
 
 let pairFilter='alle';
@@ -385,7 +446,7 @@ function partnerLine(m){if(S.solo)return '';const x=pairOf(m.pid);if(!x||!x.part
 function render(){if(!S)return;
   STAT=S.solo?STAT_SOLO:STAT_SL;FILT=S.solo?FILT_SOLO:FILT_SL;$('pairbox').hidden=!!S.solo;
   const t=(S.solo?'Nuzlocke · ':'Soul Link · ')+(G.title||'');if($('title').textContent!==t){$('title').textContent=t;document.title=t}
-  renderPairs();renderBank();renderCounts();renderDuo();renderDetails();renderAlerts();renderTop();renderAreas();renderSide();}
+  renderPairs();renderBank();renderCounts();renderDuo();renderDetails();renderBadges();renderAlerts();renderTop();renderAreas();renderSide();}
 
 let busy=false;
 async function load(){
@@ -396,7 +457,18 @@ async function load(){
   busy=false;
 }
 
+let COLL={};try{COLL=JSON.parse(localStorage.getItem('sl_coll')||'{}')}catch(e){}
+function applyColl(){document.querySelectorAll('.box[data-col]').forEach(b=>{const c=!!COLL[b.dataset.col];b.classList.toggle('collapsed',c);const h=b.querySelector('h2');h.setAttribute('aria-expanded',String(!c));h.tabIndex=0})}
+document.addEventListener('click',ev=>{const h=ev.target.closest('.box[data-col]>h2');if(!h||ev.target.closest('button,input,label,select,a'))return;
+  const k=h.parentElement.dataset.col;COLL[k]=!COLL[k];try{localStorage.setItem('sl_coll',JSON.stringify(COLL))}catch(e){}applyColl()});
+document.addEventListener('keydown',ev=>{const h=ev.target.closest&&ev.target.closest('.box[data-col]>h2');if(h&&(ev.key==='Enter'||ev.key===' ')&&ev.target===h){ev.preventDefault();h.click()}});
+applyColl();
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('rulesdlg').hidden=true});
 document.addEventListener('click',ev=>{
+  const br=ev.target.closest('tr[data-brow]');
+  if(br){const k=+br.dataset.brow;bankOpen.row=bankOpen.row===k?null:k;render();return}
+  const rb=ev.target.closest('[data-rules]');
+  if(rb||ev.target.id==='rulesdlg'){$('rulesdlg').hidden=!(rb&&rb.dataset.rules==='open');return}
   const t=ev.target.closest('button');if(!t)return;
   if(t.dataset.reroll){const [ar,sl]=t.dataset.reroll.split('|');post({type:'reroll',area:ar,slot:sl})}
   else if(t.dataset.promote){const [ar,i]=t.dataset.promote.split('|');post({type:'promote',area:ar,index:+i})}
@@ -413,8 +485,7 @@ document.addEventListener('click',ev=>{
 });
 document.addEventListener('change',ev=>{
   const t=ev.target;
-  if(t.dataset.hd){hideDead=t.checked;try{localStorage.setItem('sl_hidedead',hideDead?'1':'0')}catch(e){}render()}
-  else if(t.dataset.dv){DV[t.dataset.dv]=t.checked;try{localStorage.setItem('sl_detail',JSON.stringify(DV))}catch(e){}render()}
+  if(t.dataset.dv){DV[t.dataset.dv]=t.checked;try{localStorage.setItem('sl_detail',JSON.stringify(DV))}catch(e){}render()}
   else if(t.dataset.rule){post({type:'settings',values:{[t.dataset.rule]:t.checked}})}
   else if(t.dataset.res){const [a,k]=t.dataset.res.split('|');post({type:'set_result',area:a,slot:k,result:t.value})}
   else if(t.dataset.sp){if(t.value){const [a,k]=t.dataset.sp.split('|');post({type:'set_species',area:a,slot:k,species:+t.value})}}
