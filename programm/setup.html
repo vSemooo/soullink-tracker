@@ -57,6 +57,11 @@ details{font-size:13px;color:var(--mute)}pre{white-space:pre-wrap;margin:8px 0 0
 <header><div class="ball"></div><h1>Nuzlocke &amp; Soul Link · Platin &amp; Schwarz 2</h1></header>
 <main>
   <section class="card" id="form">
+    <h2>Welches Spiel?</h2>
+    <div class="seg" role="group" aria-label="Spiel">
+      <button class="btn segb gameb" type="button" data-game="platin" aria-pressed="false">Platin<small>Pokémon Platin (DE)</small></button>
+      <button class="btn segb gameb" type="button" data-game="b2" aria-pressed="false">Schwarz 2<small>Pokémon Schwarz 2 (DE)</small></button>
+    </div>
     <h2>Wie spielst du?</h2>
     <div class="roles">
       <button class="role" type="button" data-mode="host" aria-pressed="false"><b>Ich hoste</b><span>Der Run läuft auf meinem PC, mein Partner verbindet sich zu mir.</span></button>
@@ -111,16 +116,17 @@ details{font-size:13px;color:var(--mute)}pre{white-space:pre-wrap;margin:8px 0 0
 <script>
 {
 const $=id=>document.getElementById(id);
-let mode=null, built=false, vals='original', romName='';
-function setVals(v){vals=v;document.querySelectorAll('.segb').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.vals===v)));$('rombox').hidden=v!=='custom';$('valhint').textContent=v==='custom'?'Typen und Basiswerte kommen aus eurer ROM – nötig, wenn der Randomizer Typen oder Werte verändert hat.':'Es gelten die normalen Typen und Basiswerte von Platin bzw. Schwarz 2.'}
+let mode=null, built=false, vals='original', romName='', game=null;
+function setGame(g){game=g;if(typeof showErr==='function')showErr('');document.querySelectorAll('.gameb').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.game===g)));lastRuns='';if(built)state();}
+function setVals(v){vals=v;document.querySelectorAll('.segb[data-vals]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.vals===v)));$('rombox').hidden=v!=='custom';$('valhint').textContent=v==='custom'?'Typen und Basiswerte kommen aus eurer ROM – nötig, wenn der Randomizer Typen oder Werte verändert hat.':'Es gelten die normalen Typen und Basiswerte von Platin bzw. Schwarz 2.'}
 function setMode(m){mode=m;document.querySelectorAll('.role').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===m)));
   $('hostbox').hidden=m!=='join';$('mybox').hidden=m!=='host';$('codebox').hidden=m==='solo';
   $('start').textContent=m==='solo'?'Nuzlocke starten':'Start';lastRuns='';if(built)state();}
 function showErr(t){$('err').hidden=!t;$('err').textContent=t||''}
 async function state(){
-  let s;try{s=await (await fetch('/api/state'+(mode?'?mode='+mode:''),{cache:'no-store'})).json()}catch(e){$('sttitle').textContent='Tracker beendet';return}
+  let s;try{s=await (await fetch('/api/state?'+new URLSearchParams(Object.assign(mode?{mode}:{},game?{game}:{})),{cache:'no-store'})).json()}catch(e){$('sttitle').textContent='Tracker beendet';return}
   if(!built){built=true;const c=s.settings||{};$('name').value=c.name||'';$('code').value=c.code||'';$('host').value=c.host||'';
-    $('auto').checked=!!c.autostart;if(c.mode)setMode(c.mode);setRom(c.rom_name);setVals(c.values||(c.rom_name?'custom':'original'))}
+    $('auto').checked=!!c.autostart;if(c.mode)setMode(c.mode);if(c.game)setGame(c.game);setRom(c.rom_name);setVals(c.values||(c.rom_name?'custom':'original'))}
   $('ips').replaceChildren(...(s.ips.length?s.ips:['(keine gefunden – Hamachi/Radmin an?)']).map(ip=>{const e=document.createElement('code');e.textContent=ip;return e}));
   $('form').hidden=s.running;$('status').hidden=!s.running;
   if(s.error&&!s.running)showErr(s.error);
@@ -134,7 +140,8 @@ async function state(){
   renderRuns(s);
 }
 function setRom(name){romName=name||'';$('romtxt').textContent=name?('Typen und Basiswerte aus '+name):'Noch keine ROM gewählt';$('romforget').hidden=!name}
-document.querySelectorAll('.segb').forEach(b=>b.addEventListener('click',()=>setVals(b.dataset.vals)));
+document.querySelectorAll('.segb[data-vals]').forEach(b=>b.addEventListener('click',()=>setVals(b.dataset.vals)));
+document.querySelectorAll('.gameb').forEach(b=>b.addEventListener('click',()=>setGame(b.dataset.game)));
 document.querySelectorAll('.role').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
 $('rombtn').addEventListener('click',()=>$('romfile').click());
 $('romfile').addEventListener('change',async()=>{
@@ -151,7 +158,7 @@ $('start').addEventListener('click',async()=>{
   if(mode==='join'&&!$('host').value.trim())return showErr('Bitte die IP deines Partners eingeben.');
   if(vals==='custom'&&!romName)return showErr('Für „Custom“ bitte einmal eure ROM auswählen – oder „Original“ nehmen.');
   $('start').disabled=true;
-  const r=await (await fetch('/api/start',{method:'POST',body:JSON.stringify({mode,name:$('name').value.trim(),code:$('code').value.trim(),host:$('host').value.trim(),autostart:$('auto').checked,values:vals})})).json();
+  const r=await (await fetch('/api/start',{method:'POST',body:JSON.stringify({mode,game,name:$('name').value.trim(),code:$('code').value.trim(),host:$('host').value.trim(),autostart:$('auto').checked,values:vals})})).json();
   $('start').disabled=false;if(r.error)showErr(r.error);state();
 });
 $('quit').addEventListener('click',async()=>{try{await fetch('/api/quit',{method:'POST',body:'{}'})}catch(e){}$('sttitle').textContent='Tracker beendet – du kannst dieses Fenster schließen.'});
@@ -170,7 +177,7 @@ function renderRuns(s){
   $('runlist').innerHTML=s.runs.length?s.runs.map(x=>`<div class="runitem"><div><b>Run ${x.nr||'?'} · ${esc(runLine(x))}</b><span class="hint">${fmtDate(x.created)} – ${fmtDate(x.last)}</span></div><button class="btn" type="button" data-restore="${esc(x.file)}"${join?' disabled':''}>Wiederherstellen</button></div>`).join(''):'<span class="hint">Noch keine alten Runs.</span>';
 }
 const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function runAction(path,body){showErr('');const r=await (await fetch(path,{method:'POST',body:JSON.stringify(Object.assign({mode},body||{}))})).json();if(r.error){showErr(r.error);alertRun(r.error)}lastRuns='';state()}
+async function runAction(path,body){showErr('');const r=await (await fetch(path,{method:'POST',body:JSON.stringify(Object.assign({mode,game},body||{}))})).json();if(r.error){showErr(r.error);alertRun(r.error)}lastRuns='';state()}
 function alertRun(t){$('runhint').textContent=t}
 $('newrun').addEventListener('click',()=>{$('newrun').hidden=true;$('newrunok').hidden=false;$('newrunno').hidden=false});
 $('newrunno').addEventListener('click',()=>{$('newrun').hidden=false;$('newrunok').hidden=true;$('newrunno').hidden=true});

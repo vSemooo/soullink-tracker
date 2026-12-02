@@ -47,7 +47,7 @@ def start_session(cfg):
 
 
 def public_settings(cfg):
-    return {k: cfg.get(k, "") for k in ("mode", "name", "code", "host", "port", "rom_name", "autostart", "values")}
+    return {k: cfg.get(k, "") for k in ("mode", "name", "code", "host", "port", "rom_name", "autostart", "values", "game")}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -74,9 +74,12 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path.startswith("/api/state"):
             s = STATE["session"]
             from urllib.parse import urlparse, parse_qs
-            want = parse_qs(urlparse(self.path).query).get("mode", [""])[0]
+            q = parse_qs(urlparse(self.path).query)
+            want = q.get("mode", [""])[0]
+            wantg = q.get("game", [""])[0]
+            runs.migrate(sl.APP_DIR)
             try:
-                cfg_now = dict(sl.load_settings(), **({"mode": want} if want else {}))
+                cfg_now = dict(sl.load_settings(), **({"mode": want} if want else {}), **({"game": wantg} if wantg else {}))
                 if s and s.store:
                     with s.store.lock:
                         runs.ensure_numbers(sl.APP_DIR, s.store.run.s)
@@ -91,9 +94,11 @@ class Handler(BaseHTTPRequestHandler):
                 "link": s.link if s else "", "link_ok": s.link_ok if s else False,
                 "game": s.game if s else "", "game_ok": bool(s and s.game.startswith("verbunden")),
                 "run": runs.summary(s.store.run.s) if s and s.store else
-                runs.current(sl.APP_DIR, dict(sl.load_settings(), **({"mode": want} if want else {}))),
+                runs.current(sl.APP_DIR, dict(sl.load_settings(), **({"mode": want} if want else {}),
+                                              **({"game": wantg} if wantg else {}))),
                 "solo": (s.mode if s else (want or sl.load_settings().get("mode"))) == "solo",
-                "runs": runs.list_archived(sl.APP_DIR),
+                "runs": runs.list_archived(sl.APP_DIR, (s.cfg.get("game") if s else None) or wantg
+                                           or sl.load_settings().get("game")),
                 "error": STATE["error"], "logs": LOGS[-40:], "ips": local_ips(),
             })
         else:
@@ -131,6 +136,10 @@ class Handler(BaseHTTPRequestHandler):
             cfg = sl.load_settings()
             if body.get("values") in ("original", "custom"):
                 cfg["values"] = body["values"]
+            if body.get("game") in ("platin", "b2"):
+                cfg["game"] = body["game"]
+            if cfg.get("game") not in ("platin", "b2"):
+                return self._json({"error": "Bitte das Spiel auswählen: Platin oder Schwarz 2."})
             for k in ("mode", "name", "code", "host", "autostart"):
                 if k in body:
                     cfg[k] = body[k]
@@ -150,8 +159,12 @@ class Handler(BaseHTTPRequestHandler):
             cfg = sl.load_settings()
             if s:
                 cfg["mode"] = s.mode
-            elif body.get("mode") in ("host", "join", "solo"):
-                cfg["mode"] = body["mode"]
+                cfg["game"] = s.cfg.get("game") or cfg.get("game")
+            else:
+                if body.get("mode") in ("host", "join", "solo"):
+                    cfg["mode"] = body["mode"]
+                if body.get("game") in ("platin", "b2"):
+                    cfg["game"] = body["game"]
             try:
                 if self.path == "/api/new_run":
                     fn = runs.new_run(sl.APP_DIR, cfg, store)

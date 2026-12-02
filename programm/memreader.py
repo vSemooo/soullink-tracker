@@ -154,7 +154,7 @@ class NDSMemory:
         self.base = None
         self.game = None
 
-    def locate(self, log=print):
+    def locate(self, log=print, only=None):
         cands = []
         for start, size in self.proc.regions():
             pos = 0
@@ -163,6 +163,8 @@ class NDSMemory:
                 data = self.proc.read(start + pos, n)
                 if data:
                     for sig, game in SIGNATURES.items():
+                        if only and game != only:
+                            continue
                         i = data.find(sig)
                         while i != -1:
                             cands.append((start + pos + i - SIG_OFFSET, game, sig))

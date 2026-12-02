@@ -70,10 +70,11 @@ def is_shiny(pid, otid):
 class GameWatcher(threading.Thread):
     """Verbindet sich mit melonDS, liest Ereignisse und gibt sie an send(event) weiter."""
 
-    def __init__(self, send, profiles, pid=None, emu_name=None, log=print):
+    def __init__(self, send, profiles, pid=None, emu_name=None, log=print, only_game=None):
         """profiles: {spiel: {"types": [...], "base": [...]}} – aus der ROM oder Standard."""
         super().__init__(daemon=True)
         self.send, self.fixed_pid, self.emu_name, self.log = send, pid, emu_name, log
+        self.only_game = only_game if only_game in GAMEDATAS else None
         self.profiles = profiles if isinstance(profiles, dict) else {"platin": {"types": profiles}}
         self.game = "platin"
         self.otid = None
@@ -172,11 +173,13 @@ class GameWatcher(threading.Thread):
                 mem = None
                 for pid, name in pids:
                     m = memreader.NDSMemory(pid)
-                    if m.locate(log=self.log):
+                    if m.locate(log=self.log, only=self.only_game):
                         mem = m
                         break
                 if mem is None:
-                    self.status = "melonDS läuft, aber Pokémon Platin oder Schwarz 2 (DE) noch nicht im Spiel gefunden"
+                    self.status = (f"melonDS läuft, aber Pokémon {GAMEDATAS[self.only_game]['title']} (DE) noch nicht im Spiel "
+                                   f"gefunden – Spielstand geladen? Richtiges Spiel gewählt?") if self.only_game else \
+                        "melonDS läuft, aber Pokémon Platin oder Schwarz 2 (DE) noch nicht im Spiel gefunden"
                     time.sleep(3)
                     continue
                 self.set_game(mem.game or "platin")
@@ -231,13 +234,15 @@ class GameWatcher(threading.Thread):
 
 # ======================================================================= Host-Seite
 class RunStore:
-    def __init__(self, path, solo=False):
+    def __init__(self, path, solo=False, game=None):
         self.path = path
         self.lock = threading.Lock()
         if os.path.exists(path):
             state = json.load(open(path, encoding="utf-8"))
         else:
             state = rules.new_state(solo=solo)
+        if game in GAMEDATAS and not state.get("game"):
+            state["game"] = game
         self.run = rules.Run(state, GAMEDATAS.get(state.get("game"), GAMEDATA))
 
     def replace_state(self, state):
@@ -317,7 +322,7 @@ def make_handler(store, code, run_ctx=None):
                     with store.lock:
                         runs.ensure_numbers(run_ctx[0], store.run.s)
                         out["current"] = runs.summary(store.run.s)
-                    out["archived"] = runs.list_archived(run_ctx[0])
+                    out["archived"] = runs.list_archived(run_ctx[0], run_ctx[1].get("game"))
                 self._json(out)
             elif self.path == "/api/gamedata":
                 g = store.run.g
@@ -418,7 +423,8 @@ class Session:
         if self.mode in ("host", "solo"):
             solo = self.mode == "solo"
             import runs
-            store = RunStore(runs.run_path(APP_DIR, c), solo=solo)
+            runs.migrate(APP_DIR)
+            store = RunStore(runs.run_path(APP_DIR, c), solo=solo, game=c.get("game"))
             self.store = store
             try:
                 srv = ThreadingHTTPServer(("127.0.0.1" if solo else "0.0.0.0", self.port),
@@ -474,7 +480,8 @@ class Session:
             self.link = f"Verbinde mit {host} …"
             self.log(f"Verbinde mit Host {host}:{self.port} … Oberfläche: {self.ui_url}")
         if with_game:
-            self.watcher = GameWatcher(send, self.profiles(), pid=c.get("pid"), emu_name=c.get("emu"), log=self.log)
+            self.watcher = GameWatcher(send, self.profiles(), pid=c.get("pid"), emu_name=c.get("emu"), log=self.log,
+                                       only_game=c.get("game"))
             self.watcher.start()
         return self
 

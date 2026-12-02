@@ -281,7 +281,7 @@ function renderAlerts(){
   if(S.gameover){h+=`<div class="alert over">Game Over: ${esc(S.players[S.gameover.slot]?.name)} hat einen Kampf verloren. Nach Nuzlocke-Regeln ist der Run vorbei. <button class="mini" data-act="gameover">Weiterspielen</button></div>`}
   for(const pr of S.prompts){
     const eggo=Object.entries(G.egg_givers||{}).map(([l,g])=>`<option value="${100000+(+l)}">Ei von ${esc(g)}</option>`).join('');
-    const opts=G.locations.map((n,i)=>`<option value="${i}"${i===pr.label?' selected':''}>${esc(n)}</option>`).join('')+(eggo?`<optgroup label="Eier">${eggo}</optgroup>`:'');
+    const opts=locOpts(pr.label)+(eggo?`<optgroup label="Eier">${eggo}</optgroup>`:'');
     h+=`<div class="alert q"><span><b>${esc(S.players[pr.slot]?.name)}</b> hat <b>${esc(pr.mon.nick||G.species[pr.mon.species])}</b> ohne Wildkampf bekommen (Geschenk, Ei, Tausch oder aus der Box?).</span>
       <select data-prsel="${esc(pr.id)}" aria-label="Gebiet">${opts}</select>
       <button class="mini" data-pr="${esc(pr.id)}" data-d="count">Als Begegnung zählen</button>
@@ -322,6 +322,10 @@ const RULES_SL=['Nur die erste Begegnung pro Gebiet zählt.','Dupes-Klausel: Ent
 const RULES_SOLO=['Nur die erste Begegnung pro Gebiet zählt.','Dupes-Klausel: Entwicklungslinien, die du schon gefangen hast, zählen nicht – dann zählt die nächste Begegnung.','Shiny-Klausel: Shinys verbrauchen kein Gebiet.','Besiegte Pokémon sind tot und dürfen nicht mehr benutzt werden.','Statics, Legendäre, Umherstreifer und Eier zählen als eigenes Gebiet.','Level-Cap: kein Team-Pokémon über dem Level des nächsten Arenaleiters.','Die Challenge beginnt erst mit der ersten wilden Begegnung – der Rivalenkampf davor zählt nicht.','Ein Pokémon mit 0 KP gilt als tot, auch wenn der Tracker den K.O. live verpasst hat.','Verlierst du einen Kampf (alle besiegt), ist der Run vorbei.'];
 function pairSort(mons){const ord=m=>{if(m.is_egg)return 1e9;const x=areaOf(m.pid);return x?(x.a.order??0):1e8};
   return (mons||[]).map((m,i)=>[m,i]).sort((a,b)=>ord(a[0])-ord(b[0])||a[1]-b[1]).map(x=>x[0])}
+function locList(){const seen=new Set(),out=[];G.locations.forEach((n,i)=>{const t=(n||'').trim();
+    if(!t||/[{}?]/.test(t)||/^-+$/.test(t)||seen.has(t))return;seen.add(t);out.push([i,t])});return out}
+function locOpts(sel){const seen={};G.locations.forEach((n,i)=>{if(!(n in seen))seen[n]=i});const s=sel==null?null:(seen[G.locations[sel]]??sel);
+  return locList().map(([i,t])=>`<option value="${i}"${i===s?' selected':''}>${esc(t)}</option>`).join('')}
 function renderSide(){
   if(!$('rules').dataset.built||$('rules').dataset.solo!==String(!!S.solo)){
     const R=S.solo?RULES_SOLO:RULES_SL;
@@ -335,7 +339,7 @@ function renderSide(){
     const opt=(arr,skip0)=>arr.map((n,i)=>skip0&&i===0?'':`<option value="${i}">${esc(n)}</option>`).join('');
     $('manual').innerHTML=`<span class="sub">Für Begegnungen von vor dem Tracker-Start (z. B. weggelaufen). Gefangene Pokémon trägt der Import automatisch ein.</span>
       <label style="display:grid;gap:4px"><span class="sub">Spieler</span><select id="m_slot"></select></label>
-      <label style="display:grid;gap:4px"><span class="sub">Gebiet</span><input id="m_loc_q" data-q="m_loc" type="search" placeholder="Gebiet suchen …" autocomplete="off"><select id="m_loc">${opt(G.locations,true)}</select></label>
+      <label style="display:grid;gap:4px"><span class="sub">Gebiet</span><input id="m_loc_q" data-q="m_loc" type="search" placeholder="Gebiet suchen …" autocomplete="off"><select id="m_loc">${locOpts()}</select></label>
       <label style="display:grid;gap:4px"><span class="sub">Pokémon</span><input id="m_sp_q" data-q="m_sp" type="search" placeholder="Pokémon suchen …" autocomplete="off"><select id="m_sp"><option value="0">– unbekannt –</option>${G.species.map((n,i)=>i?`<option value="${i}">${esc(n)}</option>`:'').join('')}</select></label>
       <label style="display:grid;gap:4px"><span class="sub">Ergebnis</span><select id="m_res"><option value="geflohen">weggelaufen</option><option value="besiegt">besiegt</option><option value="gefangen">gefangen</option></select></label>
       <span class="sub" id="m_wait" hidden>Geht, sobald der Tracker dein Spiel erkannt hat (Spieler erscheint oben).</span>

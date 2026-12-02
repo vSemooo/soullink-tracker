@@ -81,7 +81,24 @@ class Run:
                 return k
         return None
 
+    def canon(self, label):
+        """Gleich benannte Orte (Schwarz 2 hat viele doppelt) zählen als ein Gebiet."""
+        if label is None:
+            return None
+        cm = getattr(self, "_canon", None)
+        if cm is None:
+            cm, seen = {}, {}
+            for i, n in enumerate(self.g.get("locations", [])):
+                cm[i] = seen.setdefault(n, i)
+            self._canon = cm
+        if 0 <= label < STATIC_BASE:
+            return cm.get(label, label)
+        if STATIC_BASE <= label < ROAMER_BASE:
+            return STATIC_BASE + cm.get(label - STATIC_BASE, label - STATIC_BASE)
+        return label
+
     def area(self, label, create=True):
+        label = self.canon(label)
         key = str(label)
         a = self.s["areas"].get(key)
         if a is None and create:

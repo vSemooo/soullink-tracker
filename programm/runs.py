@@ -13,7 +13,20 @@ TITLES = {"platin": "Platin", "b2": "Schwarz 2"}
 def run_path(app_dir, cfg):
     if cfg.get("run"):
         return cfg["run"]
-    return os.path.join(app_dir, "nuzlocke_solo.json" if cfg.get("mode") == "solo" else "soullink_run.json")
+    base = "nuzlocke_solo" if cfg.get("mode") == "solo" else "soullink_run"
+    return os.path.join(app_dir, base + ("_b2" if cfg.get("game") == "b2" else "") + ".json")
+
+
+def migrate(app_dir):
+    """Alte Run-Dateien ohne Spiel im Namen: ein Schwarz-2-Run bekommt seine eigene Datei."""
+    for base in ("nuzlocke_solo", "soullink_run"):
+        old, new = os.path.join(app_dir, base + ".json"), os.path.join(app_dir, base + "_b2.json")
+        st = load(old) if os.path.exists(old) else None
+        if st and st.get("game") == "b2" and not os.path.exists(new):
+            try:
+                os.replace(old, new)
+            except OSError:
+                pass
 
 
 def archive_dir(app_dir):
@@ -78,13 +91,13 @@ def ensure_numbers(app_dir, cur_state=None, cur_path=None):
                 pass
 
 
-def list_archived(app_dir):
+def list_archived(app_dir, game=None):
     d = archive_dir(app_dir)
     out = []
     for fn in os.listdir(d):
         if fn.endswith(".json"):
             st = load(os.path.join(d, fn))
-            if st:
+            if st and (game is None or st.get("game") in (None, game)):
                 out.append({"file": fn, **summary(st)})
     out.sort(key=lambda r: (r.get("nr") or 0, r.get("created") or 0), reverse=True)
     return out
@@ -116,7 +129,10 @@ def new_run(app_dir, cfg, store=None):
         with store.lock:
             old = store.run.s
         name = _archive(app_dir, cfg, old)
-        store.replace_state(rules.new_state(solo=cfg.get("mode") == "solo"))
+        ns = rules.new_state(solo=cfg.get("mode") == "solo")
+        if cfg.get("game"):
+            ns["game"] = cfg["game"]
+        store.replace_state(ns)
     else:
         name = _archive(app_dir, cfg)
     return name

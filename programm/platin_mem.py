@@ -467,6 +467,11 @@ class EventTracker:
             if b["party"]:
                 self._live_player(b, [dict(m) for m in b["party"]], now)
 
+        if fighting and self.last_team_sig is None:
+            party = r.party()          # Team noch nie gemeldet (z. B. direkt nach der Starterwahl)
+            if party:
+                self._team_detail(party, now)
+
         if self.battle and self.battle.get("enemy"):
             self.last_enemy = {e["pid"] for e in self.battle["enemy"]}
 
