@@ -8,16 +8,16 @@ DEFAULT_SETTINGS = {
     "first_only": True,     # nur die erste Begegnung pro Gebiet zählt
     "dupes": True,          # Dupes-Klausel (Entwicklungslinie bereits gefangen -> zählt nicht)
     "shiny": True,          # Shiny-Klausel (Shinys verbrauchen das Gebiet nicht, dürfen extra gefangen werden)
-    "type_clause": True,    # keine zwei Paare im Team mit gleichem Primärtyp
     "team_sync": True,      # verbundene Partner müssen beide im Team oder beide in der Box sein
     "statics_separate": True,  # Statics/Legendäre/Umherstreifer: eigenes Gebiet, verbrauchen das normale nicht
     "level_cap": True,      # Level-Cap bis zur nächsten Arena
     "late_start": True,     # Challenge beginnt erst mit der ersten wilden Begegnung (Rivalenkampf zählt nicht)
-    "dupes_partner": False, # Dupes-Klausel zählt auch die Fänge des Partners
-    "dupes_failed": False,
-    "faint_safety": True,   # Pokémon mit 0 KP im Team gilt als tot, auch wenn der Live-K.O. verpasst wurde  # Dupes-Klausel zählt auch verpasste/tote Begegnungen (alles schon Begegnete)
+    "dupes_partner": True,  # Dupes-Klausel zählt auch die Fänge des Partners
+    "dupes_failed": False,  # Dupes-Klausel zählt auch verpasste/tote Begegnungen
+    "faint_safety": True,   # Pokémon mit 0 KP im Team gilt als tot, auch wenn der Live-K.O. verpasst wurde
 }
-STATIC_BASE, ROAMER_BASE = 1000, 2000
+STATIC_BASE, ROAMER_BASE, EGG_BASE = 1000, 2000, 100000
+SETTINGS_VERSION = 2
 
 
 def new_state(solo=False):
@@ -31,6 +31,11 @@ class Run:
         self.g = gamedata
         for k, v in DEFAULT_SETTINGS.items():
             self.s["settings"].setdefault(k, v)
+        if self.s.get("settings_v", 1) < SETTINGS_VERSION:
+            # v2: Partner-Dupes immer an, Typ-Regel gestrichen
+            self.s["settings"]["dupes_partner"] = True
+            self.s["settings"].pop("type_clause", None)
+            self.s["settings_v"] = SETTINGS_VERSION
 
     # ------------------------------------------------------------ Hilfen
     def loc_name(self, label):
@@ -38,8 +43,10 @@ class Run:
             return "Starter"
         if label == -2:
             return "Ignoriert"
+        if label >= EGG_BASE:
+            return self.egg_name(label - EGG_BASE)
         if label >= ROAMER_BASE:
-            n = sum(1 for a in self.s["areas"].values() if a["label"] >= ROAMER_BASE) + 1
+            n = sum(1 for a in self.s["areas"].values() if ROAMER_BASE <= a["label"] < EGG_BASE) + 1
             return f"Umherstreifer {n}"
         if label >= STATIC_BASE:
             return f"{self.loc_name(label - STATIC_BASE)} (Static)"
@@ -87,6 +94,37 @@ class Run:
     @staticmethod
     def other(slot):
         return "p2" if slot == "p1" else "p1"
+
+    def egg_name(self, loc):
+        giver = (self.g.get("egg_givers") or {}).get(str(loc))
+        if giver:
+            return f"Ei von {giver}"
+        locs = self.g["locations"]
+        return f"Ei ({locs[loc]})" if 0 <= loc < len(locs) else "Ei"
+
+    def add_egg(self, slot, mon, imported=False):
+        """Ein geschlüpftes Ei als eigenes Gebiet 'Ei von …' eintragen (ohne Nachfrage)."""
+        label = EGG_BASE + int(mon["egg"])
+        a = self.area(label)
+        e = self.make_enc(mon, "gefangen", gift=True, egg=True, imported=imported)
+        if a.get(slot) is None:
+            a[slot] = e
+        else:
+            a["extra"].append({"slot": slot, **e, "note": "weiteres Ei"})
+        self.log(slot, f"{a['name']}: {e['name']} eingetragen.")
+
+    def fix_caught(self, slot, mons):
+        """Als Flucht/besiegt eingetragen, ist aber im Team/in der Box -> war ein Fang."""
+        for m in mons:
+            a, sl = self.find_pid(m.get("pid"))
+            if a is None or sl != slot:
+                continue
+            e = a[sl]
+            if e.get("result") in FINAL_FAIL and e.get("result") != "verloren":
+                old = e["result"]
+                e["result"] = "gefangen"
+                self.log(slot, f"{e['name']} ({a['name']}) war als „{old}“ eingetragen, ist aber im Team/in der Box "
+                               f"– automatisch auf gefangen korrigiert.")
 
     def find_pid(self, pid):
         for a in self.s["areas"].values():
@@ -189,6 +227,7 @@ class Run:
             p["team"] = ev["mons"]
             if ev.get("otid") is not None:
                 p["otid"] = ev["otid"]
+            self.fix_caught(slot, [m for m in ev["mons"] if not m.get("is_egg")])
             self._check_starter(slot, ev["mons"])
             self._sync_levels(slot, ev["mons"])
             if st.get("faint_safety", True) and not p.get("battle") and self.started(slot):
@@ -303,6 +342,7 @@ class Run:
             return {}
 
         if k == "box":
+            self.fix_caught(slot, ev["mons"])
             p["box"] = ev["mons"]
             self._sync_levels(slot, ev["mons"])
             return {}
@@ -321,6 +361,9 @@ class Run:
                 sa = self.area(STARTER_LABEL)
                 sa[slot] = self.make_enc(mon, "gefangen", gift=True)
                 self.log(slot, f"Starter erkannt: {sa[slot]['name']}.")
+                return {}
+            if mon.get("egg"):
+                self.add_egg(slot, mon)
                 return {}
             label = self.label_for_map(ev.get("map"))
             self.s["prompts"].append({"id": uuid.uuid4().hex[:8], "slot": slot, "pid": mon["pid"], "mon": mon,
@@ -380,7 +423,11 @@ class Run:
                 n += 1
         for m in new:
             label = m.get("met")
-            if m.get("egg") or m.get("enc_type") in self.ENC_GIFT or label is None:
+            if m.get("egg"):
+                self.add_egg(slot, m, imported=True)
+                n += 1
+                continue
+            if m.get("enc_type") in self.ENC_GIFT or label is None:
                 # Ei oder Geschenk: wie im Spiel nachfragen
                 self.s["prompts"].append({"id": uuid.uuid4().hex[:8], "slot": slot, "pid": m["pid"], "mon": m,
                                           "label": label, "where": self.loc_name(label) if label is not None else "?"})
@@ -615,21 +662,6 @@ def view(run):
                 if not m.get("is_egg") and (m.get("level") or 0) > cap:
                     warnings.append(f"Level-Cap: {p['name']}s {nm(m)} ist Lv. {m['level']} – Cap für die {nxt}: "
                                     f"Lv. {cap}.")
-    if st["type_clause"]:
-        tn = run.g["type_names"]
-        seen = {}
-        for a in pairs_in_team:
-            types = set()
-            for slot in ("p1", "p2"):
-                e = a.get(slot)
-                if e and e.get("types"):
-                    types.add(e["types"][0])
-            for t in types:
-                seen.setdefault(t, []).append(a["name"])
-        for t, names in seen.items():
-            if len(names) > 1:
-                warnings.append(f"Typ-Regel: Primärtyp {tn[t] if t < len(tn) else t} kommt in mehreren Paaren im Team vor "
-                                f"({', '.join(names)}).")
     banned = {}
     for a in s["areas"].values():
         for x in a.get("extra", []):
@@ -644,7 +676,7 @@ def view(run):
     known = {e["pid"] for a in s["areas"].values() for e in [a.get("p1"), a.get("p2")] + a.get("extra", []) if e}
     for slot, p in s["players"].items():
         for m in p.get("team", []):
-            if m["pid"] not in known:
+            if m["pid"] not in known and not m.get("is_egg"):
                 warnings.append(f"{p['name']}: {run.species_name(m['species'])} im Team ist keinem Gebiet zugeordnet.")
     counts = {}
     for r in areas:

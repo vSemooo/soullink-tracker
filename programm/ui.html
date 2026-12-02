@@ -181,7 +181,8 @@ async function post(action){
 let FLASH=[];
 function flash(t){FLASH=FLASH.filter(f=>f.t!==t);FLASH.push({t,until:Date.now()+6000});renderTop();setTimeout(renderTop,6100)}
 function ago(t){const s=Math.max(0,(S.now-t)|0);return s<60?`${s}s`:s<3600?`${(s/60)|0} min`:`${(s/3600)|0} h`}
-function locName(label){return label==null?'–':label===-1?'Starter':label>=2000?'Umherstreifer':label>=1000?(G.locations[label-1000]??'')+' (Static)':(G.locations[label]??`Gebiet ${label}`)}
+function eggName(l){const g=(G.egg_givers||{})[l];return g?'Ei von '+g:(G.locations[l]?'Ei ('+G.locations[l]+')':'Ei')}
+function locName(label){return label==null?'–':label===-1?'Starter':label>=100000?eggName(label-100000):label>=2000?'Umherstreifer':label>=1000?(G.locations[label-1000]??'')+' (Static)':(G.locations[label]??`Gebiet ${label}`)}
 function pairColor(pid){for(const a of S.areas){for(const k of ['p1','p2']){if(a[k]&&a[k].pid===pid&&a.status==='verbunden')return hue(a.order)}}return null}
 
 function renderDuo(){
@@ -255,8 +256,8 @@ function renderAreas(){
 
 function renderSide(){
   $('log').innerHTML=S.log.slice().reverse().map(l=>`<p><time>${new Date(l.t*1000).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})}</time><b>${esc(S.players[l.slot]?.name||'')}</b> ${esc(l.text)}</p>`).join('')||'<p class="sub">Noch nichts passiert.</p>';
-  const R=[['first_only','Nur die erste Begegnung pro Gebiet zählt'],['dupes','Dupes-Klausel: bereits gefangene Entwicklungslinie zählt nicht'],['shiny','Shiny-Klausel: Shinys verbrauchen kein Gebiet'],['type_clause','Typ-Regel: kein Primärtyp doppelt unter den Paaren im Team'],['team_sync','Seelenband: Partner immer gemeinsam im Team'],['statics_separate','Statics, Legendäre und Umherstreifer zählen als eigenes Gebiet'],['level_cap','Level-Cap: Warnung, wenn ein Team-Pokémon über dem Level des nächsten Arenaleiters liegt'],['late_start','Challenge beginnt erst mit der ersten wilden Begegnung (Rivalenkampf vorher zählt nicht)'],['dupes_partner','Dupes-Klausel zählt auch die Fänge des Partners'],['dupes_failed','Dupes-Klausel zählt auch verpasste und tote Begegnungen'],['faint_safety','Sicherheitsnetz: Pokémon mit 0 KP im Team gilt als tot, auch wenn der K.O. live verpasst wurde']];
-  const RR=S.solo?R.filter(([k])=>k!=='team_sync'&&k!=='dupes_partner').map(([k,l])=>[k,k==='type_clause'?'Typ-Regel: kein Primärtyp doppelt im Team':l]):R;
+  const R=[['first_only','Nur die erste Begegnung pro Gebiet zählt'],['dupes','Dupes-Klausel: bereits gefangene Entwicklungslinie zählt nicht'],['shiny','Shiny-Klausel: Shinys verbrauchen kein Gebiet'],['team_sync','Seelenband: Partner immer gemeinsam im Team'],['statics_separate','Statics, Legendäre und Umherstreifer zählen als eigenes Gebiet'],['level_cap','Level-Cap: Warnung, wenn ein Team-Pokémon über dem Level des nächsten Arenaleiters liegt'],['late_start','Challenge beginnt erst mit der ersten wilden Begegnung (Rivalenkampf vorher zählt nicht)'],['dupes_partner','Dupes-Klausel zählt auch die Fänge des Partners'],['dupes_failed','Dupes-Klausel zählt auch verpasste und tote Begegnungen'],['faint_safety','Sicherheitsnetz: Pokémon mit 0 KP im Team gilt als tot, auch wenn der K.O. live verpasst wurde']];
+  const RR=S.solo?R.filter(([k])=>k!=='team_sync'&&k!=='dupes_partner'):R;
   if($('rules').dataset.solo!==String(!!S.solo)){$('rules').dataset.built='';$('rules').dataset.solo=String(!!S.solo)}
   if(!$('rules').dataset.built){
     $('rules').innerHTML=RR.map(([k,l])=>`<label><input type="checkbox" data-rule="${k}"> <span>${l}</span></label>`).join('')+

@@ -288,7 +288,8 @@ class EventTracker:
 
     def _mon_info(self, m):
         return {"pid": m["pid"], "species": m["species"], "level": m.get("level"),
-                "hp": m.get("hp"), "maxhp": m.get("maxhp"), "nick_raw": m["nick_raw"].hex()}
+                "hp": m.get("hp"), "maxhp": m.get("maxhp"), "nick_raw": m["nick_raw"].hex(),
+                "egg": m.get("egg_loc", m.get("egg_plat")) or 0}
 
     TEAM_INTERVAL = 1.0   # höchstens so oft Team-Details (KP, EVs …) schicken
 
@@ -350,6 +351,18 @@ class EventTracker:
             except Exception:
                 pass
         return "gefangen" if enemy & have else "geflohen"
+
+    def _caught_anyway(self, b):
+        """Steht ein Gegner-Pokémon dieses Kampfes jetzt im Team oder in der Box? Dann wurde es gefangen."""
+        enemy = {e["pid"] for e in b.get("enemy") or []}
+        if not enemy:
+            return False
+        try:
+            if enemy & {m["pid"] for m in (self.r.party() or [])}:
+                return True
+            return bool(enemy & {m["pid"] for m in (self.r.boxes() or [])})
+        except Exception:
+            return False
 
     def _box_info(self, m):
         i = self._team_info(m)
@@ -467,6 +480,8 @@ class EventTracker:
                     res = "besiegt"
                 if res == "unbekannt" and getattr(r, "RESULT_INFERRED", False):
                     res = self._infer_result(b, now)      # None = noch warten (Pokédex/Spitzname)
+                if res in ("geflohen", "gegner_geflohen", "unbekannt", "besiegt") and self._caught_anyway(b):
+                    res = "gefangen"        # z. B. beim Vorspulen war das Ergebnis-Feld schon weg
             if res is not None or not (b.get("announced") and b.get("wild")):
                 self.battle = None
                 if RESULTS.get(b.get("result")) == "verloren" and not b.get("wipe"):
