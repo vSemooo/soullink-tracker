@@ -267,7 +267,8 @@ function renderAlerts(){
   let h='';
   if(S.gameover){h+=`<div class="alert over">Game Over: ${esc(S.players[S.gameover.slot]?.name)} hat einen Kampf verloren. Nach Nuzlocke-Regeln ist der Run vorbei. <button class="mini" data-act="gameover">Weiterspielen</button></div>`}
   for(const pr of S.prompts){
-    const opts=G.locations.map((n,i)=>`<option value="${i}"${i===pr.label?' selected':''}>${esc(n)}</option>`).join('');
+    const eggo=Object.entries(G.egg_givers||{}).map(([l,g])=>`<option value="${100000+(+l)}">Ei von ${esc(g)}</option>`).join('');
+    const opts=G.locations.map((n,i)=>`<option value="${i}"${i===pr.label?' selected':''}>${esc(n)}</option>`).join('')+(eggo?`<optgroup label="Eier">${eggo}</optgroup>`:'');
     h+=`<div class="alert q"><span><b>${esc(S.players[pr.slot]?.name)}</b> hat <b>${esc(pr.mon.nick||G.species[pr.mon.species])}</b> ohne Wildkampf bekommen (Geschenk, Ei, Tausch oder aus der Box?).</span>
       <select data-prsel="${esc(pr.id)}" aria-label="Gebiet">${opts}</select>
       <button class="mini" data-pr="${esc(pr.id)}" data-d="count">Als Begegnung zählen</button>

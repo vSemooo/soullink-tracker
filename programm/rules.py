@@ -113,6 +113,16 @@ class Run:
             a["extra"].append({"slot": slot, **e, "note": "weiteres Ei"})
         self.log(slot, f"{a['name']}: {e['name']} eingetragen.")
 
+    def resolve_egg_prompts(self, slot, mons):
+        """Offene 'ohne Wildkampf'-Meldungen, die eigentlich geschlüpfte Eier sind, automatisch eintragen."""
+        if not self.s["prompts"]:
+            return
+        eggs = {m["pid"]: m for m in mons if m.get("egg") and not m.get("is_egg")}
+        for pr in list(self.s["prompts"]):
+            if pr.get("slot") == slot and pr.get("pid") in eggs:
+                self.s["prompts"].remove(pr)
+                self.add_egg(slot, {**pr.get("mon", {}), **eggs[pr["pid"]]})
+
     def fix_caught(self, slot, mons):
         """Als Flucht/besiegt eingetragen, ist aber im Team/in der Box -> war ein Fang."""
         for m in mons:
@@ -228,6 +238,7 @@ class Run:
             if ev.get("otid") is not None:
                 p["otid"] = ev["otid"]
             self.fix_caught(slot, [m for m in ev["mons"] if not m.get("is_egg")])
+            self.resolve_egg_prompts(slot, ev["mons"])
             self._check_starter(slot, ev["mons"])
             self._sync_levels(slot, ev["mons"])
             if st.get("faint_safety", True) and not p.get("battle") and self.started(slot):
@@ -343,6 +354,7 @@ class Run:
 
         if k == "box":
             self.fix_caught(slot, ev["mons"])
+            self.resolve_egg_prompts(slot, ev["mons"])
             p["box"] = ev["mons"]
             self._sync_levels(slot, ev["mons"])
             return {}

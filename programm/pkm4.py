@@ -42,6 +42,7 @@ def decode(raw, party=True):
         "nick_raw": c[0:22],
         "egg_plat": struct.unpack_from("<H", b_, 0x44 - 0x28)[0],   # Platin: Ei-Fundort (Block B, 0x44)
         "met_plat": struct.unpack_from("<H", b_, 0x46 - 0x28)[0],   # Platin: Fangort (Block B, 0x46)
+        "egg_dp": struct.unpack_from("<H", d, 0x8E - 0x78)[0],      # DP: Ei-Fundort (direkt vor dem Fangort)
         "met_dp": struct.unpack_from("<H", d, 0x90 - 0x78)[0],      # DP: Fangort (Block D, 0x90)
         "is_egg": bool((struct.unpack_from("<I", b_, 0x38 - 0x28)[0] >> 30) & 1),
         "nicknamed": bool((struct.unpack_from("<I", b_, 0x38 - 0x28)[0] >> 31) & 1),
