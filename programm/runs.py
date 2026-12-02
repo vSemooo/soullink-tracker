@@ -1,0 +1,111 @@
+"""Runs verwalten: aktuellen Run archivieren, neuen anfangen, alten wiederherstellen."""
+import json
+import os
+import re
+import shutil
+import time
+
+import rules
+
+TITLES = {"platin": "Platin", "b2": "Schwarz 2"}
+
+
+def run_path(app_dir, cfg):
+    if cfg.get("run"):
+        return cfg["run"]
+    return os.path.join(app_dir, "nuzlocke_solo.json" if cfg.get("mode") == "solo" else "soullink_run.json")
+
+
+def archive_dir(app_dir):
+    d = os.path.join(app_dir, "alte_runs")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def summary(state):
+    areas = state.get("areas", {}).values()
+    paare = sum(1 for a in areas if a.get("p1") and a.get("p2") and a["p1"].get("result") == "gefangen"
+                and a["p2"].get("result") == "gefangen")
+    tote = sum(1 for a in areas if any(a.get(k) and a[k].get("dead") for k in ("p1", "p2")))
+    names = [p.get("name", "?") for p in state.get("players", {}).values()]
+    last = max([state.get("created") or 0] + [l.get("t", 0) for l in state.get("log", [])[-1:]])
+    if state.get("solo"):
+        paare = sum(1 for a in areas if a.get("p1") and a["p1"].get("result") == "gefangen")
+    return {"game": TITLES.get(state.get("game"), "Spiel noch offen"), "players": names, "paare": paare, "tote": tote,
+            "solo": bool(state.get("solo")),
+            "gebiete": len(state.get("areas", {})), "created": state.get("created"), "last": last,
+            "gameover": bool(state.get("gameover"))}
+
+
+def load(path):
+    try:
+        return json.load(open(path, encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def current(app_dir, cfg):
+    st = load(run_path(app_dir, cfg))
+    return summary(st) if st else None
+
+
+def list_archived(app_dir):
+    d = archive_dir(app_dir)
+    out = []
+    for fn in sorted(os.listdir(d), reverse=True):
+        if fn.endswith(".json"):
+            st = load(os.path.join(d, fn))
+            if st:
+                out.append({"file": fn, **summary(st)})
+    return out
+
+
+def _archive(app_dir, cfg, state=None):
+    """Aktuellen Run ins Archiv verschieben (Name mit Datum, Spiel und Spielern)."""
+    src = run_path(app_dir, cfg)
+    if state is None:
+        state = load(src)
+    if not state or not (state.get("areas") or state.get("players")):
+        if os.path.exists(src):
+            os.remove(src)
+        return None
+    sm = summary(state)
+    tag = "_".join([time.strftime("%Y-%m-%d_%H-%M"), "Solo" if sm["solo"] else "SoulLink",
+                    sm["game"].replace(" ", "")] + sm["players"])
+    fn = re.sub(r"[^\w\-]+", "-", tag)[:80] + ".json"
+    dst = os.path.join(archive_dir(app_dir), fn)
+    json.dump(state, open(dst, "w", encoding="utf-8"), ensure_ascii=False)
+    if os.path.exists(src):
+        os.remove(src)
+    return fn
+
+
+def new_run(app_dir, cfg, store=None):
+    """Aktuellen Run archivieren und leer neu anfangen. Mit store: live im laufenden Tracker."""
+    if store is not None:
+        with store.lock:
+            old = store.run.s
+        name = _archive(app_dir, cfg, old)
+        store.replace_state(rules.new_state(solo=cfg.get("mode") == "solo"))
+    else:
+        name = _archive(app_dir, cfg)
+    return name
+
+
+def restore(app_dir, cfg, fn, store=None):
+    d = archive_dir(app_dir)
+    fn = os.path.basename(fn)
+    path = os.path.join(d, fn)
+    st = load(path)
+    if st is None:
+        raise ValueError("Run nicht gefunden.")
+    if store is not None:
+        with store.lock:
+            old = store.run.s
+        _archive(app_dir, cfg, old)
+        os.remove(path)
+        store.replace_state(st)
+    else:
+        _archive(app_dir, cfg)
+        shutil.move(path, run_path(app_dir, cfg))
+    return fn

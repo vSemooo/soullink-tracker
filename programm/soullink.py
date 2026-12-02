@@ -1,0 +1,531 @@
+#!/usr/bin/env python3
+"""
+Soul-Link-Tracker für Pokémon Platin (DE) mit melonDS
+=====================================================
+Liest das laufende Spiel live aus melonDS und trägt Begegnungen, Fänge und K.O.s
+automatisch in einen gemeinsamen Soul-Link-Run ein.
+
+  Host (startet den Run, Oberfläche läuft hier):
+      python soullink.py host --name Ben
+  Mitspieler (verbindet sich zum Host):
+      python soullink.py join --name Tim --host 26.12.34.56
+
+  Oberfläche im Browser:  http://<Host-IP>:8765
+"""
+import argparse
+import json
+import os
+import queue
+import struct
+import sys
+import threading
+import time
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+FROZEN = getattr(sys, "frozen", False)
+HERE = os.path.dirname(os.path.abspath(__file__))     # Programmdateien (Ordner "programm" oder in der EXE)
+APP_DIR = (os.environ.get("SOULLINK_APP_DIR")   # vom Starter gesetzt: Ordner der EXE bzw. von start.py
+           or (os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.abspath(__file__))))  # Speicherort
+sys.path.insert(0, HERE)
+SETTINGS_FILE = os.path.join(APP_DIR, "soullink_einstellungen.json")
+
+import rules  # noqa: E402
+from platin_mem import EventTracker, PlatinReader  # noqa: E402
+from b2_mem import B2Reader  # noqa: E402
+
+GAMEDATA = json.load(open(os.path.join(HERE, "gamedata_platin_de.json"), encoding="utf-8"))
+GAMEDATA.update(game="platin", title="Platin", starter_places=[1, 16])
+GAMEDATA_B2 = json.load(open(os.path.join(HERE, "gamedata_b2_de.json"), encoding="utf-8"))
+GAMEDATA_B2.update(game="b2", title="Schwarz 2", starter_places=[117])
+GAMEDATAS = {"platin": GAMEDATA, "b2": GAMEDATA_B2}
+GAME_OF_CODE = {"CPU": "platin", "IRE": "b2", "IRD": "b2"}
+CHARS = {int(k, 16): v for k, v in GAMEDATA["chars"].items()}
+DEFAULT_PORT = 8765
+
+
+def decode_nick(hexstr, game="platin"):
+    raw = bytes.fromhex(hexstr or "")
+    out = []
+    for i in range(0, len(raw) - 1, 2):
+        c = struct.unpack_from("<H", raw, i)[0]
+        if c == 0xFFFF:
+            break
+        if game == "b2":        # Gen 5: Unicode
+            if c == 0:
+                break
+            out.append(chr(c) if c < 0xD800 else "")
+        else:
+            out.append(CHARS.get(c, ""))
+    return "".join(out)
+
+
+def is_shiny(pid, otid):
+    if otid is None:
+        return False
+    return ((otid & 0xFFFF) ^ (otid >> 16) ^ (pid >> 16) ^ (pid & 0xFFFF)) < 8
+
+
+# ======================================================================= Emulator-Seite
+class GameWatcher(threading.Thread):
+    """Verbindet sich mit melonDS, liest Ereignisse und gibt sie an send(event) weiter."""
+
+    def __init__(self, send, profiles, pid=None, emu_name=None, log=print):
+        """profiles: {spiel: {"types": [...], "base": [...]}} – aus der ROM oder Standard."""
+        super().__init__(daemon=True)
+        self.send, self.fixed_pid, self.emu_name, self.log = send, pid, emu_name, log
+        self.profiles = profiles if isinstance(profiles, dict) else {"platin": {"types": profiles}}
+        self.game = "platin"
+        self.otid = None
+        self.status = "Suche Emulator …"
+        self.types, self.base = GAMEDATA["types"], GAMEDATA["base"]
+        self.evos, self.learn, self.caps = GAMEDATA["evos"], GAMEDATA["learn"], GAMEDATA["caps"]
+
+    def set_game(self, game):
+        self.game = game
+        prof = self.profiles.get(game) or {}
+        gd = GAMEDATAS[game]
+        self.types = prof.get("types") or gd["types"]
+        self.base = prof.get("base") or gd["base"]
+        self.evos = prof.get("evos") or gd["evos"]
+        self.learn = prof.get("learn") or gd["learn"]
+        self.caps = prof.get("caps") or gd["caps"]
+        # Entwicklungslinien aus den (evtl. randomisierten) Entwicklungen – für die Dupes-Klausel
+        n = len(self.evos)
+        parent = list(range(n))
+
+        def find(x):
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+        for sp, evs in enumerate(self.evos):
+            for _m, _p, t in evs:
+                if 0 < t < n:
+                    a, b = find(sp), find(t)
+                    if a != b:
+                        parent[max(a, b)] = min(a, b)
+        self.family = [find(i) for i in range(n)]
+        self.otid = None
+        self.status = "Suche Emulator …"
+
+    def enrich(self, ev):
+        def mon(m):
+            m = dict(m)
+            m["nick"] = decode_nick(m.pop("nick_raw", ""), self.game)
+            sp = m.get("species", 0)
+            m["types"] = self.types[sp] if sp < len(self.types) else None
+            return m
+        ev["game"] = self.game
+        if getattr(self, "tid", None):
+            ev["tid"] = self.tid
+        fam = getattr(self, "family", None)
+        if fam:
+            for m in (ev.get("mons") or []) + ([ev["mon"]] if isinstance(ev.get("mon"), dict) else []):
+                sp = m.get("species", 0)
+                if 0 < sp < len(fam):
+                    m["fam"] = fam[sp]
+        if ev.get("kind") == "team" and ev.get("mons"):
+            # eigene OT-ID (für Shiny-Erkennung) vom ersten Pokémon
+            ev["otid"] = self.otid
+        for key in ("mons",):
+            if key in ev:
+                ev[key] = [mon(m) for m in ev[key]]
+        if "mon" in ev:
+            ev["mon"] = mon(ev["mon"])
+        if ev.get("kind") == "box":
+            import pkm4
+            for m in ev["mons"]:
+                b = self.base[m["species"]] if m["species"] < len(self.base) else None
+                if b and m.get("exp") is not None:
+                    m["level"] = pkm4.level_from_exp(m["exp"], b[6])
+                    m["stats"] = pkm4.calc_stats(m["species"], b[:6], m["ivs"], m["evs"], m["level"], m["nature"])
+                    m["maxhp"] = m["hp"] = m["stats"][0]
+        if ev.get("kind") in ("team", "box"):
+            for m in ev.get("mons") or []:
+                sp = m.get("species", 0)
+                if 0 < sp < len(self.evos):
+                    m["evo"] = self.evos[sp]
+                    lv = m.get("level") or 0
+                    m["next_moves"] = [x for x in self.learn[sp] if x[0] > lv][:3] if sp < len(self.learn) else []
+        if ev.get("kind") == "import":
+            import pkm4
+            for m in ev["mons"]:
+                b = self.base[m["species"]] if m["species"] < len(self.base) else None
+                if m.get("level") is None and b and m.get("exp") is not None:
+                    m["level"] = pkm4.level_from_exp(m["exp"], b[6])
+                m["shiny"] = is_shiny(m["pid"], self.otid)
+        if ev.get("kind") == "begegnung_start":
+            for m in ev["mons"]:
+                m["shiny"] = is_shiny(m["pid"], self.otid)
+        return ev
+
+    def run(self):
+        import memreader
+        while True:
+            try:
+                pids = [(self.fixed_pid, "?")] if self.fixed_pid else memreader.find_emulator_pids(self.emu_name)
+                if not pids:
+                    self.status = "melonDS nicht gefunden – läuft der Emulator?"
+                    time.sleep(3)
+                    continue
+                mem = None
+                for pid, name in pids:
+                    m = memreader.NDSMemory(pid)
+                    if m.locate(log=self.log):
+                        mem = m
+                        break
+                if mem is None:
+                    self.status = "melonDS läuft, aber Pokémon Platin oder Schwarz 2 (DE) noch nicht im Spiel gefunden"
+                    time.sleep(3)
+                    continue
+                self.set_game(mem.game or "platin")
+                if self.game == "b2":
+                    reader = B2Reader(mem.read, GAMEDATA_B2["map_label"])
+                else:
+                    reader = PlatinReader(mem.read)
+                tracker = EventTracker(reader, lambda e: self.send(self.enrich(e)))
+                self.status = "verbunden – " + GAMEDATAS[self.game]["title"]
+                self.log("Spiel gefunden – Tracker läuft.")
+                last_status = 0
+                while True:
+                    party = None
+                    if not reader.in_battle():
+                        party = reader.party()
+                        if party:
+                            self.otid = party[0]["otid"]
+                    try:
+                        self.tid = reader.trainer_id()
+                    except Exception:
+                        self.tid = None
+                    tracker.tick()
+                    if time.time() - last_status > 2:
+                        last_status = time.time()
+                        loc = reader.location() or {}
+                        b = tracker.battle
+                        battle = None
+                        if b and b.get("announced") and b.get("wild"):
+                            battle = {"label": b["label"], "mons": [
+                                {"species": x["species"], "level": x["level"]} for x in b["enemy"]]}
+                        elif b:
+                            battle = {"trainer": True}
+                        try:
+                            badges = reader.badges()
+                        except Exception:
+                            badges = None
+                        self.send({"kind": "status", "map": loc.get("map"), "battle": battle, "connected": True,
+                                   "game": self.game, "badges": badges, "caps": self.caps})
+                    time.sleep(0.25)
+            except Exception as e:  # Emulator geschlossen, Spiel neu gestartet …
+                self.tid = None
+                self.status = f"Verbindung verloren ({e}) – suche erneut"
+                self.log(self.status)
+                try:
+                    self.send({"kind": "status", "connected": False, "battle": None})
+                except Exception:
+                    pass
+                time.sleep(3)
+
+
+# ======================================================================= Host-Seite
+class RunStore:
+    def __init__(self, path, solo=False):
+        self.path = path
+        self.lock = threading.Lock()
+        if os.path.exists(path):
+            state = json.load(open(path, encoding="utf-8"))
+        else:
+            state = rules.new_state(solo=solo)
+        self.run = rules.Run(state, GAMEDATAS.get(state.get("game"), GAMEDATA))
+
+    def replace_state(self, state):
+        """Anderen Run übernehmen (neuer Run oder wiederhergestellter) – auch während der Tracker läuft."""
+        with self.lock:
+            self.run = rules.Run(state, GAMEDATAS.get(state.get("game"), GAMEDATA))
+            self.save()
+
+    def save(self):
+        tmp = self.path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self.run.s, f, ensure_ascii=False)
+        os.replace(tmp, self.path)
+
+    def event(self, name, ev):
+        with self.lock:
+            g = ev.get("game")
+            if g in GAMEDATAS:
+                cur = self.run.s.get("game")
+                if cur is None:
+                    self.run.s["game"] = g
+                    self.run = rules.Run(self.run.s, GAMEDATAS[g])
+                    self.run.log(None, f"Spiel erkannt: {GAMEDATAS[g]['title']}.")
+                elif cur != g and not self.run.s.get("game_warned"):
+                    self.run.s["game_warned"] = True
+                    self.run.log(None, f"Achtung: {name} spielt {GAMEDATAS[g]['title']}, der Run ist aber "
+                                       f"{GAMEDATAS[cur]['title']}. Beide müssen dasselbe Spiel spielen.")
+            r = self.run.apply(name, ev)
+            if ev.get("kind") != "status":
+                self.save()
+            return r
+
+    def action(self, act):
+        with self.lock:
+            r = self.run.action(act)
+            self.save()
+            return r
+
+    def view(self):
+        with self.lock:
+            return rules.view(self.run)
+
+
+def make_handler(store, code, run_ctx=None):
+    ui = open(os.path.join(HERE, "ui.html"), "rb").read()
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _json(self, obj, status=200):
+            body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _local(self):
+            return self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
+        def do_GET(self):
+            if self.path in ("/", "/index.html"):
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(ui)))
+                self.end_headers()
+                self.wfile.write(ui)
+            elif self.path == "/api/state":
+                self._json(store.view())
+            elif self.path == "/api/runs":
+                import runs
+                manage = run_ctx is not None and self._local()
+                out = {"manage": manage, "archived": []}
+                if run_ctx is not None:
+                    with store.lock:
+                        out["current"] = runs.summary(store.run.s)
+                    out["archived"] = runs.list_archived(run_ctx[0])
+                self._json(out)
+            elif self.path == "/api/gamedata":
+                g = store.run.g
+                self._json({k: g[k] for k in ("game", "title", "species", "locations", "type_names", "natures",
+                                              "abilities", "items", "moves")})
+            else:
+                self._json({"error": "nicht gefunden"}, 404)
+
+        def do_POST(self):
+            try:
+                n = int(self.headers.get("Content-Length", 0))
+                body = json.loads(self.rfile.read(min(n, 1_000_000)) or b"{}")
+            except Exception:
+                return self._json({"error": "ungültige Anfrage"}, 400)
+            if code and body.get("code") != code:
+                return self._json({"error": "Falscher Raum-Code"}, 403)
+            if self.path == "/api/event":
+                self._json(store.event(str(body.get("name", "?"))[:24], body.get("event") or {}))
+            elif self.path == "/api/action":
+                self._json(store.action(body.get("action") or {}))
+            elif self.path in ("/api/run_new", "/api/run_restore"):
+                import runs
+                if run_ctx is None or not self._local():
+                    return self._json({"error": "Den Run kann nur der Host auf seinem PC wechseln."}, 403)
+                try:
+                    if self.path == "/api/run_new":
+                        runs.new_run(run_ctx[0], run_ctx[1], store)
+                    else:
+                        runs.restore(run_ctx[0], run_ctx[1], str(body.get("file", "")), store)
+                except Exception as e:
+                    return self._json({"error": f"Ging nicht: {e}"})
+                self._json({"ok": True})
+            else:
+                self._json({"error": "nicht gefunden"}, 404)
+
+    return H
+
+
+# ======================================================================= Start
+class Session:
+    """Ein laufender Tracker (Host oder Mitspieler). Wird von Konsole und Startfenster genutzt."""
+
+    def __init__(self, cfg, log=print):
+        self.cfg, self.log = cfg, log
+        self.mode = cfg["mode"]
+        self.port = int(cfg.get("port") or DEFAULT_PORT)
+        self.ui_url = None
+        self.link = "–"          # Verbindungsstatus (Host-Server bzw. Erreichbarkeit des Hosts)
+        self.link_ok = False
+        self.watcher = None
+        self.store = None
+
+    def profiles(self):
+        """Typen + Basiswerte je Spiel: aus der eingelesenen (randomisierten) ROM, sonst Original."""
+        prof = {}
+        if self.cfg.get("values") == "original":
+            self.log("Typen und Werte: Original.")
+            return prof
+        rf = os.path.join(APP_DIR, "soullink_rom.json")
+        if os.path.exists(rf):
+            try:
+                d = json.load(open(rf, encoding="utf-8"))
+                g = GAME_OF_CODE.get(str(d.get("code", ""))[:3])
+                if g:
+                    prof[g] = {k: d[k] for k in ("types", "base", "evos", "learn", "caps") if k in d}
+            except Exception:
+                pass
+        if "platin" not in prof:      # ältere Dateien (nur Platin)
+            old = {}
+            for key, fn in (("types", self.cfg.get("types_file")), ("base", os.path.join(APP_DIR, "soullink_basiswerte.json"))):
+                if fn and os.path.exists(fn):
+                    try:
+                        v = json.load(open(fn, encoding="utf-8"))
+                        if isinstance(v, list) and len(v) <= 500:
+                            old[key] = v
+                    except Exception:
+                        pass
+            if old:
+                prof["platin"] = old
+        rom = self.cfg.get("rom")
+        if rom:
+            try:
+                from romdata import read_rom_file
+                d = read_rom_file(rom)
+                g = GAME_OF_CODE.get(d["code"][:3])
+                if g:
+                    prof[g] = {k: d[k] for k in ("types", "base", "evos", "learn", "caps")}
+                    self.log("Typen und Basiswerte aus der ROM geladen.")
+            except Exception as e:
+                self.log(f"ROM konnte nicht gelesen werden ({e}) – nutze Original-Werte.")
+        return prof
+
+    def start(self, with_game=True):
+        c = self.cfg
+        name, code = (c.get("name") or "Spieler")[:24], c.get("code", "")
+        if self.mode in ("host", "solo"):
+            solo = self.mode == "solo"
+            import runs
+            store = RunStore(runs.run_path(APP_DIR, c), solo=solo)
+            self.store = store
+            try:
+                srv = ThreadingHTTPServer(("127.0.0.1" if solo else "0.0.0.0", self.port),
+                                          make_handler(store, "" if solo else code, (APP_DIR, dict(c))))
+            except OSError as e:
+                raise RuntimeError(f"Port {self.port} ist belegt – läuft der Tracker schon? ({e})")
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            self.ui_url = f"http://localhost:{self.port}"
+            self.link, self.link_ok = f"Server läuft auf Port {self.port}", True
+            if solo:
+                self.link = "Einzelspieler – nur auf diesem PC"
+                self.log(f"Tracker-Oberfläche: {self.ui_url}")
+            else:
+                self.log(f"Tracker-Oberfläche: {self.ui_url}   (für den Mitspieler: http://<deine-IP>:{self.port})")
+            send = lambda ev: store.event(name, ev)  # noqa: E731
+        else:
+            host = (c.get("host") or "").strip()
+            if not host:
+                raise RuntimeError("Bitte die IP des Hosts angeben.")
+            url = f"http://{host}:{self.port}/api/event"
+            self.ui_url = f"http://{host}:{self.port}"
+            q = queue.Queue()
+
+            def sender():
+                while True:
+                    ev = q.get()
+                    while True:
+                        try:
+                            data = json.dumps({"code": code, "name": name, "event": ev}).encode("utf-8")
+                            req = urllib.request.Request(url, data, {"Content-Type": "application/json"})
+                            resp = json.loads(urllib.request.urlopen(req, timeout=5).read())
+                            if resp.get("error"):
+                                self.link, self.link_ok = f"Host meldet: {resp['error']}", False
+                                self.log(self.link)
+                            else:
+                                self.link, self.link_ok = f"Mit Host {host} verbunden", True
+                            break
+                        except Exception as e:
+                            self.link, self.link_ok = f"Host {host} nicht erreichbar", False
+                            if ev.get("kind") == "status":
+                                break
+                            self.log(f"Host nicht erreichbar ({e}) – neuer Versuch in 3 s")
+                            time.sleep(3)
+
+            def heartbeat():
+                while True:
+                    if self.watcher is None or not self.watcher.status.startswith("verbunden"):
+                        q.put({"kind": "status", "connected": False, "battle": None})
+                    time.sleep(5)
+            threading.Thread(target=sender, daemon=True).start()
+            threading.Thread(target=heartbeat, daemon=True).start()
+            send = q.put
+            self.link = f"Verbinde mit {host} …"
+            self.log(f"Verbinde mit Host {host}:{self.port} … Oberfläche: {self.ui_url}")
+        if with_game:
+            self.watcher = GameWatcher(send, self.profiles(), pid=c.get("pid"), emu_name=c.get("emu"), log=self.log)
+            self.watcher.start()
+        return self
+
+    @property
+    def game(self):
+        return self.watcher.status if self.watcher else "aus"
+
+
+def load_settings():
+    try:
+        return json.load(open(SETTINGS_FILE, encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def save_settings(cfg):
+    try:
+        json.dump(cfg, open(SETTINGS_FILE, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    except OSError:
+        pass
+
+
+def main():
+    if len(sys.argv) == 1 or set(sys.argv[1:]) <= {"--fenster", "--kein-browser"}:
+        import launcher
+        launcher.run()
+        return
+    ap = argparse.ArgumentParser(description="Soul-Link-Tracker für Pokémon Platin (melonDS)")
+    ap.add_argument("mode", choices=["host", "join", "solo"],
+                    help="host = Run starten, join = beim Host mitmachen, solo = normaler Nuzlocke allein")
+    ap.add_argument("--name", required=True, help="dein Spielername")
+    ap.add_argument("--host", help="IP des Hosts (nur bei join)")
+    ap.add_argument("--port", type=int, default=DEFAULT_PORT)
+    ap.add_argument("--code", default="", help="Raum-Code (beide gleich), schützt vor fremden Eingaben")
+    ap.add_argument("--run", default=None, help="Speicherdatei des Runs (Standard: soullink_run.json bzw. nuzlocke_solo.json)")
+    ap.add_argument("--rom", help="eure (randomisierte) ROM, damit die Typen stimmen (braucht: pip install ndspy)")
+    ap.add_argument("--pid", type=int, help="Prozess-ID des Emulators (falls automatisch nicht gefunden)")
+    ap.add_argument("--emu", help="Teil des Prozessnamens, falls nicht melonDS (z. B. 'desmume')")
+    ap.add_argument("--no-game", action="store_true", help="nur Oberfläche/Server, kein Spiel auslesen")
+    a = ap.parse_args()
+    cfg = {"mode": a.mode, "name": a.name, "host": a.host, "port": a.port, "code": a.code, "run": a.run,
+           "rom": a.rom, "pid": a.pid, "emu": a.emu}
+    try:
+        sess = Session(cfg).start(with_game=not a.no_game)
+    except RuntimeError as e:
+        ap.error(str(e))
+    last = None
+    while True:
+        if sess.game != last:
+            print("Spiel:", sess.game)
+            last = sess.game
+        time.sleep(1)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass

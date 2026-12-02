@@ -1,0 +1,656 @@
+"""Soul-Link-Nuzlocke-Logik: verarbeitet Ereignisse beider Spieler zu einem gemeinsamen Spielstand."""
+import time
+import uuid
+
+FINAL_FAIL = {"besiegt", "geflohen", "gegner_geflohen", "verloren", "unentschieden", "unbekannt"}
+STARTER_LABEL = -1          # eigenes "Gebiet" für die Starter
+DEFAULT_SETTINGS = {
+    "first_only": True,     # nur die erste Begegnung pro Gebiet zählt
+    "dupes": True,          # Dupes-Klausel (Entwicklungslinie bereits gefangen -> zählt nicht)
+    "shiny": True,          # Shiny-Klausel (Shinys verbrauchen das Gebiet nicht, dürfen extra gefangen werden)
+    "type_clause": True,    # keine zwei Paare im Team mit gleichem Primärtyp
+    "team_sync": True,      # verbundene Partner müssen beide im Team oder beide in der Box sein
+    "statics_separate": True,  # Statics/Legendäre/Umherstreifer: eigenes Gebiet, verbrauchen das normale nicht
+    "level_cap": True,      # Level-Cap bis zur nächsten Arena
+    "late_start": True,     # Challenge beginnt erst mit der ersten wilden Begegnung (Rivalenkampf zählt nicht)
+    "dupes_partner": False, # Dupes-Klausel zählt auch die Fänge des Partners
+    "dupes_failed": False,
+    "faint_safety": True,   # Pokémon mit 0 KP im Team gilt als tot, auch wenn der Live-K.O. verpasst wurde  # Dupes-Klausel zählt auch verpasste/tote Begegnungen (alles schon Begegnete)
+}
+STATIC_BASE, ROAMER_BASE = 1000, 2000
+
+
+def new_state(solo=False):
+    return {"version": 1, "created": time.time(), "settings": dict(DEFAULT_SETTINGS), "solo": solo,
+            "players": {}, "areas": {}, "log": [], "prompts": [], "gameover": None, "seq": 0}
+
+
+class Run:
+    def __init__(self, state, gamedata):
+        self.s = state
+        self.g = gamedata
+        for k, v in DEFAULT_SETTINGS.items():
+            self.s["settings"].setdefault(k, v)
+
+    # ------------------------------------------------------------ Hilfen
+    def loc_name(self, label):
+        if label == STARTER_LABEL:
+            return "Starter"
+        if label == -2:
+            return "Ignoriert"
+        if label >= ROAMER_BASE:
+            n = sum(1 for a in self.s["areas"].values() if a["label"] >= ROAMER_BASE) + 1
+            return f"Umherstreifer {n}"
+        if label >= STATIC_BASE:
+            return f"{self.loc_name(label - STATIC_BASE)} (Static)"
+        locs = self.g["locations"]
+        return locs[label] if 0 <= label < len(locs) else f"Gebiet {label}"
+
+    def label_for_map(self, mapid):
+        ml = self.g["map_label"]
+        return ml[mapid] if mapid is not None and 0 <= mapid < len(ml) else None
+
+    def species_name(self, sp):
+        if not sp:
+            return "unbekannt"
+        names = self.g["species"]
+        return names[sp] if 0 < sp < len(names) else f"#{sp}"
+
+    def log(self, slot, text):
+        self.s["log"].append({"t": time.time(), "slot": slot, "text": text})
+        del self.s["log"][:-300]
+
+    def pname(self, slot):
+        return self.s["players"].get(slot, {}).get("name", "dein Partner")
+
+    def slot_for(self, name):
+        for k, p in self.s["players"].items():
+            if p["name"].lower() == name.lower():
+                return k
+        for k in (("p1",) if self.s.get("solo") else ("p1", "p2")):
+            if k not in self.s["players"]:
+                self.s["players"][k] = {"name": name, "team": [], "seen": 0, "map": None, "battle": None}
+                self.log(k, f"{name} ist dem Run beigetreten.")
+                return k
+        return None
+
+    def area(self, label, create=True):
+        key = str(label)
+        a = self.s["areas"].get(key)
+        if a is None and create:
+            self.s["seq"] += 1
+            a = {"label": label, "name": self.loc_name(label), "order": self.s["seq"],
+                 "p1": None, "p2": None, "extra": [], "override": None}
+            self.s["areas"][key] = a
+        return a
+
+    @staticmethod
+    def other(slot):
+        return "p2" if slot == "p1" else "p1"
+
+    def find_pid(self, pid):
+        for a in self.s["areas"].values():
+            for slot in ("p1", "p2"):
+                e = a.get(slot)
+                if e and e.get("pid") == pid:
+                    return a, slot
+        for a in self.s["areas"].values():
+            if any(x.get("pid") == pid for x in a.get("extra", [])):
+                return a, None
+        return None, None
+
+    def fam_of(self, e):
+        if e.get("fam") is not None:
+            return e["fam"]
+        fam = self.g["family"]
+        return fam[e["species"]] if 0 <= e["species"] < len(fam) else e["species"]
+
+    def owned_families(self, slot):
+        st = self.s["settings"]
+        slots = ("p1", "p2") if st.get("dupes_partner") else (slot,)
+        out = set()
+        for a in self.s["areas"].values():
+            for sl in slots:
+                e = a.get(sl)
+                if not e or e.get("species", 0) <= 0:
+                    continue
+                if e.get("result") == "gefangen" or (st.get("dupes_failed") and e.get("result") != "laufend"):
+                    out.add(self.fam_of(e))
+        return out
+
+    def started(self, slot):
+        """Hat die Nuzlocke-Challenge für diesen Spieler schon begonnen?"""
+        if not self.s["settings"].get("late_start", True):
+            return True
+        if self.s["players"].get(slot, {}).get("started"):
+            return True
+        # ältere Runs: schon Gebiets-Begegnungen (außer Starter) -> Challenge läuft
+        return any(a.get(slot) and a.get("label") != STARTER_LABEL and not a[slot].get("gift")
+                   for a in self.s["areas"].values())
+
+    def make_enc(self, mon, result, **kw):
+        e = {"species": mon["species"], "name": self.species_name(mon["species"]), "level": mon.get("level"),
+             "fam": mon.get("fam"),
+             "pid": mon["pid"], "nick": mon.get("nick") or "", "types": mon.get("types"),
+             "shiny": bool(mon.get("shiny")), "result": result, "dead": False, "dead_cause": "", "t": time.time()}
+        e.update(kw)
+        return e
+
+    # ------------------------------------------------------------ Ereignisse
+    def apply(self, name, ev):
+        slot = self.slot_for(name)
+        if slot is None:
+            return {"error": "Dieser Nuzlocke ist für einen Spieler" if self.s.get("solo") else "Run hat schon zwei Spieler"}
+        p = self.s["players"][slot]
+        p["seen"] = time.time()
+        k = ev.get("kind")
+        st = self.s["settings"]
+
+        # ---- neuer Spielstand? (andere Trainer-ID als bisher in diesem Run)
+        tid = ev.get("tid")
+        pend = self.s.get("new_save")
+        if tid:
+            if not p.get("tid"):
+                p["tid"] = tid
+            elif tid == p["tid"]:
+                if pend and pend.get("slot") == slot:
+                    self.s["new_save"] = None
+                    pend = None
+                    self.log(slot, f"{p['name']} spielt wieder den Spielstand dieses Runs.")
+            elif not (pend and pend.get("slot") == slot and pend.get("new") == tid):
+                pend = self.s["new_save"] = {"slot": slot, "name": p["name"], "old": p["tid"], "new": tid,
+                                             "t": time.time()}
+                self.log(slot, f"Neuer Spielstand bei {p['name']} erkannt (andere Trainer-ID) – bis zur "
+                               f"Entscheidung trägt der Tracker für {p['name']} nichts ein.")
+        if pend and pend.get("slot") == slot:
+            if k == "status":
+                p["battle"] = ev.get("battle")
+                p["connected"] = ev.get("connected", True)
+            return {}
+
+        if k == "status":
+            if ev.get("badges") is not None:
+                p["badges"] = ev["badges"]
+            if ev.get("caps"):
+                p["caps"] = ev["caps"]
+            p["battle"] = ev.get("battle")
+            if ev.get("map") is not None:
+                p["map"] = ev["map"]
+                p["label"] = self.label_for_map(ev["map"])
+            p["connected"] = ev.get("connected", True)
+            return {}
+
+        if k == "ort":
+            p["map"] = ev["map"]
+            p["label"] = self.label_for_map(ev["map"])
+            return {}
+
+        if k == "team":
+            p["team"] = ev["mons"]
+            if ev.get("otid") is not None:
+                p["otid"] = ev["otid"]
+            self._check_starter(slot, ev["mons"])
+            self._sync_levels(slot, ev["mons"])
+            if st.get("faint_safety", True) and not p.get("battle") and self.started(slot):
+                for m in ev["mons"]:
+                    if m.get("hp") == 0 and not m.get("is_egg"):
+                        a, s2 = self.find_pid(m["pid"])
+                        if a is not None and s2 is not None and not a[s2]["dead"]:
+                            self.apply(name, {"kind": "ko", "mon": m})
+            return {}
+
+        if k in ("begegnung_start", "begegnung_ende"):
+            ev = dict(ev)
+            ev["label"] = self.enc_label(ev)
+
+        if k == "begegnung_start":
+            label = ev.get("label")
+            mons = ev.get("mons") or []
+            p["battle"] = {"label": label, "mons": mons, "t": time.time()}
+            if not mons:
+                return {}
+            mon = mons[0]
+            if not p.get("started"):
+                p["started"] = True
+                if st.get("late_start", True):
+                    self.log(slot, f"Erste wilde Begegnung – ab jetzt läuft die Nuzlocke-Challenge für {p['name']}.")
+            a = self.area(label)
+            names = ", ".join(f"{self.species_name(m['species'])} Lv. {m.get('level')}" for m in mons)
+            cur = a.get(slot)
+            if cur and cur.get("pid") == mon["pid"]:
+                return {}       # Fortsetzung derselben Begegnung
+            if st["shiny"] and mon.get("shiny"):
+                a["extra"].append({"slot": slot, **self.make_enc(mon, "laufend", note="Shiny")})
+                self.log(slot, f"✨ Shiny! {names} in {a['name']} – zählt nicht als Gebiets-Begegnung.")
+                return {}
+            if cur and st["first_only"]:
+                a["extra"].append({"slot": slot, **self.make_enc(mon, "laufend", note="weitere Begegnung")})
+                self.log(slot, f"{names} in {a['name']} – Gebiet schon verbraucht, zählt nicht.")
+                return {}
+            fam = self.g["family"]
+            special = ev.get("static") or ev.get("roamer")
+            if st["dupes"] and not special and self.fam_of(mon) in self.owned_families(slot):
+                a["extra"].append({"slot": slot, **self.make_enc(mon, "laufend", note="Dupe")})
+                self.log(slot, f"{names} in {a['name']} ist ein Dupe (Linie schon gefangen) – nächste Begegnung zählt.")
+                return {}
+            a[slot] = self.make_enc(mon, "laufend")
+            self.log(slot, f"Erste Begegnung in {a['name']}: {names}.")
+            return {}
+
+        if k == "begegnung_ende":
+            p["battle"] = None
+            res = ev.get("result")
+            mons = ev.get("mons") or []
+            if not mons:
+                return {}
+            a = self.area(ev.get("label"))
+            pids = {m["pid"] for m in mons}
+            e = a.get(slot)
+            if ev.get("roamer") and res in ("geflohen", "gegner_geflohen"):
+                res = "unterwegs"      # Umherstreifer kann erneut getroffen werden
+            if e and e["pid"] in pids and e["result"] in ("laufend", "unterwegs"):
+                e["result"] = res
+                if res == "unterwegs":
+                    self.log(slot, f"{e['name']} ist entkommen und streift weiter umher.")
+                    return {}
+                if res == "gefangen":
+                    self.log(slot, f"{e['name']} in {a['name']} gefangen! 🎉")
+                else:
+                    self.log(slot, f"{e['name']} in {a['name']}: {res.replace('_', ' ')} – Gebiet verloren.")
+                self._partner_effects(a)
+            for x in a["extra"]:
+                if x["slot"] == slot and x["pid"] in pids and x["result"] == "laufend":
+                    x["result"] = res
+            if res == "verloren":
+                self.s["gameover"] = {"slot": slot, "t": time.time()}
+                self.log(slot, f"{p['name']} hat einen Kampf verloren (alle Pokémon besiegt) – Game Over nach Nuzlocke-Regeln!")
+            return {}
+
+        if k == "ko":
+            mon = ev.get("mon") or {}
+            if not self.started(slot):
+                self.log(slot, f"{mon.get('nick') or self.species_name(mon.get('species', 0))} wurde besiegt – zählt noch "
+                               f"nicht, die Challenge beginnt erst mit der ersten wilden Begegnung.")
+                return {}
+            a, s2 = self.find_pid(mon.get("pid"))
+            if a is None or s2 is None:
+                self.log(slot, f"{self.species_name(mon.get('species', 0))} wurde besiegt (nicht im Tracker verknüpft).")
+                return {}
+            e = a[s2]
+            if not e["dead"]:
+                e["dead"], e["dead_cause"] = True, "K.O."
+                self.log(slot, f"💀 {e['nick'] or e['name']} ({a['name']}) ist gefallen.")
+                partner = None if self.s.get("solo") else a.get(self.other(s2))
+                if partner and not partner["dead"]:
+                    partner["dead"], partner["dead_cause"] = True, "Seelenband"
+                    self.log(self.other(s2), f"💀 {partner['nick'] or partner['name']} ({a['name']}) stirbt mit – Seelenband.")
+            return {}
+
+        if k == "hinweis":
+            if ev.get("text") and not any(l.get("text") == ev["text"] for l in self.s["log"][-20:]):
+                self.log(slot, f"{p['name']}: {ev['text']}")
+            return {}
+
+        if k == "niederlage":
+            if not self.started(slot):
+                self.log(slot, f"{p['name']} hat verloren – zählt noch nicht, die Challenge beginnt erst mit der "
+                               f"ersten wilden Begegnung.")
+                return {}
+            if not self.s.get("gameover"):
+                self.s["gameover"] = {"slot": slot, "t": time.time()}
+                art = "einen Trainerkampf" if ev.get("trainer") else "einen Kampf"
+                self.log(slot, f"{p['name']} hat {art} verloren (alle Pokémon besiegt) – Game Over nach Nuzlocke-Regeln!")
+            return {}
+
+        if k == "box":
+            p["box"] = ev["mons"]
+            self._sync_levels(slot, ev["mons"])
+            return {}
+
+        if k == "import":
+            self._import(slot, ev.get("mons") or [])
+            return {}
+
+        if k == "neu":
+            mon = ev["mon"]
+            a, _ = self.find_pid(mon["pid"])
+            if a is not None or any(pr.get("pid") == mon["pid"] for pr in self.s["prompts"]):
+                return {}
+            sa = self.area(STARTER_LABEL, create=False)
+            if sa is None or not sa.get(slot):
+                sa = self.area(STARTER_LABEL)
+                sa[slot] = self.make_enc(mon, "gefangen", gift=True)
+                self.log(slot, f"Starter erkannt: {sa[slot]['name']}.")
+                return {}
+            label = self.label_for_map(ev.get("map"))
+            self.s["prompts"].append({"id": uuid.uuid4().hex[:8], "slot": slot, "pid": mon["pid"], "mon": mon,
+                                      "label": label, "where": self.loc_name(label) if label is not None else "?"})
+            self.log(slot, f"Neues Pokémon ohne Wildkampf: {self.species_name(mon['species'])} – bitte zuordnen.")
+            return {}
+        return {}
+
+    def enc_label(self, ev):
+        label = ev.get("label")
+        if not self.s["settings"].get("statics_separate", True):
+            return label
+        if ev.get("roamer") and ev.get("mons"):
+            if ev.get("roamer_slot") is not None:
+                return ROAMER_BASE + 1000 + ev["roamer_slot"]     # fester Platz im Spielstand
+            return ROAMER_BASE + ev["mons"][0]["species"]         # Notlösung: nach Art
+        if ev.get("static"):
+            return STATIC_BASE + label
+        return label
+
+    def _check_starter(self, slot, mons):
+        a = self.area(STARTER_LABEL, create=False)
+        if a and a.get(slot):
+            return
+        for m in mons:
+            if self.find_pid(m["pid"])[0] is None:
+                a = self.area(STARTER_LABEL)
+                a[slot] = self.make_enc(m, "gefangen", gift=True)
+                self.log(slot, f"Starter erkannt: {a[slot]['name']}.")
+                return
+
+    ENC_GIFT = (12, 24)    # Begegnungsart „Starter/Fossil/Geschenk“ (DP bzw. Platin)
+    STARTER_PLACES = (1, 16)   # Zweiblattdorf, Route 201
+
+    def _import(self, slot, mons):
+        """Pokémon aus einem schon laufenden Spielstand nach Fangort nachtragen (nur unbekannte)."""
+        seen, new = set(), []
+        for m in mons:
+            if m["pid"] in seen or self.find_pid(m["pid"])[0] is not None or \
+                    any(pr.get("pid") == m["pid"] for pr in self.s["prompts"]):
+                continue
+            seen.add(m["pid"])
+            new.append(m)
+        if not new:
+            return
+        n = 0
+        sa = self.area(STARTER_LABEL, create=False)
+        if sa is None or not sa.get(slot):
+            places = self.g.get("starter_places", self.STARTER_PLACES)
+            st = next((m for m in new if m.get("met_level") == 5 and m.get("met") in places
+                       and not m.get("egg")), None)
+            if st:
+                sa = self.area(STARTER_LABEL)
+                sa[slot] = self.make_enc(st, "gefangen", gift=True, imported=True)
+                self.log(slot, f"Import: Starter {sa[slot]['name']}.")
+                new.remove(st)
+                n += 1
+        for m in new:
+            label = m.get("met")
+            if m.get("egg") or m.get("enc_type") in self.ENC_GIFT or label is None:
+                # Ei oder Geschenk: wie im Spiel nachfragen
+                self.s["prompts"].append({"id": uuid.uuid4().hex[:8], "slot": slot, "pid": m["pid"], "mon": m,
+                                          "label": label, "where": self.loc_name(label) if label is not None else "?"})
+                continue
+            a = self.area(label)
+            if a.get(slot) is None:
+                a[slot] = self.make_enc(m, "gefangen", imported=True)
+            else:
+                a["extra"].append({"slot": slot, **self.make_enc(m, "gefangen", imported=True,
+                                                                  note="Import – bitte prüfen")})
+            n += 1
+        if any(m.get("met_level") != 5 or m.get("met") not in self.g.get("starter_places", self.STARTER_PLACES)
+               for m in mons):
+            self.s["players"][slot]["started"] = True
+        if n:
+            self.log(slot, f"Import aus dem Spielstand: {n} Pokémon nach Fangort eingetragen. "
+                           f"Nicht gefangene Begegnungen und Tote in der Box bitte per Hand nachtragen.")
+
+    def _sync_levels(self, slot, mons):
+        bypid = {m["pid"]: m for m in mons}
+        for a in self.s["areas"].values():
+            e = a.get(slot)
+            if e and e["pid"] in bypid:
+                m = bypid[e["pid"]]
+                e["level"] = m.get("level", e["level"])
+                if m.get("nick"):
+                    e["nick"] = m["nick"]
+                if m["species"] != e["species"]:      # Entwicklung
+                    e["species"], e["name"] = m["species"], self.species_name(m["species"])
+                    e["types"] = m.get("types", e.get("types"))
+
+    def _partner_effects(self, a):
+        pass  # Status wird beim Anzeigen berechnet
+
+    # ------------------------------------------------------------ manuelle Aktionen
+    def action(self, act):
+        t = act.get("type")
+        a = self.s["areas"].get(str(act.get("area"))) if act.get("area") is not None else None
+        slot = act.get("slot")
+        if t == "settings":
+            for k, v in act.get("values", {}).items():
+                if k in DEFAULT_SETTINGS:
+                    self.s["settings"][k] = bool(v)
+        elif t == "set_result" and a and a.get(slot):
+            a[slot]["result"] = act["result"]
+            self.log(slot, f"Manuell: {a[slot]['name']} in {a['name']} → {act['result']}.")
+        elif t == "set_dead" and a and a.get(slot):
+            a[slot]["dead"] = bool(act["dead"])
+            a[slot]["dead_cause"] = "manuell" if act["dead"] else ""
+            self.log(slot, f"Manuell: {a[slot]['name']} in {a['name']} {'als tot markiert' if act['dead'] else 'wiederbelebt'}.")
+        elif t == "reroll" and a and a.get(slot):
+            e = a[slot]
+            a["extra"].append({"slot": slot, **e, "note": "Reroll"})
+            a[slot] = None
+            self.log(slot, f"Reroll: {e['name']} in {a['name']} zählt nicht – nächste Begegnung zählt.")
+        elif t == "promote" and a:
+            i = int(act.get("index", -1))
+            if 0 <= i < len(a["extra"]):
+                x = a["extra"].pop(i)
+                sl = x.pop("slot")
+                x.pop("note", None)
+                if a.get(sl):
+                    a["extra"].append({"slot": sl, **a[sl], "note": "ersetzt"})
+                if x.get("result") == "laufend":
+                    x["result"] = "gefangen"
+                a[sl] = x
+                self.log(sl, f"Manuell: {x['name']} zählt jetzt als Begegnung in {a['name']}.")
+        elif t == "set_species" and a and a.get(slot):
+            sp = int(act["species"])
+            e = a[slot]
+            e.update(species=sp, name=self.species_name(sp), fam=None)
+            fam = self.g["family"]
+            if 0 < sp < len(self.g["types"]):
+                e["types"] = self.g["types"][sp]
+            self.log(slot, f"Manuell: Pokémon in {a['name']} → {e['name']}.")
+        elif t == "start_challenge" and slot in self.s["players"]:
+            self.s["players"][slot]["started"] = True
+            self.log(slot, f"Challenge für {self.s['players'][slot]['name']} manuell gestartet.")
+        elif t == "clear_slot" and a:
+            a[slot] = None
+            self.log(slot, f"Manuell: Eintrag in {a['name']} gelöscht.")
+        elif t == "override" and a:
+            a["override"] = act.get("status") or None
+        elif t == "prompt":
+            pr = next((x for x in self.s["prompts"] if x["id"] == act.get("id")), None)
+            if pr:
+                self.s["prompts"].remove(pr)
+                if act.get("decision") == "count":
+                    label = pr["label"] if act.get("label") is None else int(act["label"])
+                    ar = self.area(label)
+                    if ar.get(pr["slot"]) is None:
+                        ar[pr["slot"]] = self.make_enc(pr["mon"], "gefangen", gift=True)
+                        self.log(pr["slot"], f"{ar[pr['slot']]['name']} als Begegnung in {ar['name']} gezählt.")
+                    else:
+                        ar["extra"].append({"slot": pr["slot"], **self.make_enc(pr["mon"], "gefangen", note="Geschenk")})
+                elif act.get("decision") == "known":
+                    # z. B. aus der Box zurückgeholt – merken, damit es nicht erneut gefragt wird
+                    self.area(-2)["extra"].append({"slot": pr["slot"], **self.make_enc(pr["mon"], "gefangen", note="ignoriert")})
+        elif t == "same_save":
+            pend = self.s.get("new_save")
+            if pend:
+                pl = self.s["players"].get(pend["slot"])
+                if pl:
+                    pl["tid"] = pend["new"]
+                    self.log(pend["slot"], f"Neuer Spielstand von {pl['name']} gehört zu diesem Run – Tracking läuft weiter.")
+                self.s["new_save"] = None
+        elif t == "gameover_clear":
+            self.s["gameover"] = None
+        elif t == "manual_enc":
+            ar = self.area(int(act["label"]))
+            mon = {"species": int(act["species"]), "level": act.get("level"), "pid": -int(time.time() * 1000) % 10**9}
+            if slot not in ("p1", "p2"):
+                return {"error": "Spieler fehlt"}
+            ar[slot] = self.make_enc(mon, act.get("result", "gefangen"), manual=True)
+            self.log(slot, f"Manuell eingetragen: {ar[slot]['name']} in {ar['name']}.")
+        elif t == "rename" and slot in self.s["players"]:
+            self.s["players"][slot]["name"] = act["name"][:24]
+        return {}
+
+
+# ------------------------------------------------------------ Auswertung für die Anzeige
+def pair_status(a, solo=False):
+    if a.get("override"):
+        return a["override"]
+    e1, e2 = a.get("p1"), a.get("p2")
+    if solo:
+        if not e1:
+            return "wartet"
+        if e1["dead"]:
+            return "tot"
+        if e1["result"] in FINAL_FAIL:
+            return "verpasst"
+        if e1["result"] == "gefangen":
+            return "verbunden"
+        return "laufend" if e1["result"] == "laufend" else "wartet"
+    if (e1 and e1["dead"]) or (e2 and e2["dead"]):
+        return "tot"
+    if any(e and e["result"] in FINAL_FAIL for e in (e1, e2)):
+        return "verpasst"
+    if e1 and e2 and e1["result"] == "gefangen" and e2["result"] == "gefangen":
+        return "verbunden"
+    if any(e and e["result"] == "laufend" for e in (e1, e2)):
+        return "laufend"
+    return "wartet"
+
+
+def view(run):
+    """Spielstand + berechnete Status und Regel-Warnungen für die Oberfläche."""
+    s = run.s
+    st = s["settings"]
+    team_pids = {k: {m["pid"] for m in p.get("team", [])} for k, p in s["players"].items()}
+    areas = []
+    warnings = []
+    pairs_in_team = []
+    mismatch = []                       # (Gebiet, Seite im Team, Seite in der Box)
+    illegal = {"p1": [], "p2": []}      # Team-Pokémon, die raus müssen
+    for a in sorted(s["areas"].values(), key=lambda x: x["order"]):
+        if a["label"] == -2:
+            continue
+        status = pair_status(a, s.get("solo"))
+        row = dict(a)
+        row["status"] = status
+        for slot in ("p1", "p2"):
+            e = a.get(slot)
+            row[slot + "_team"] = bool(e and e["pid"] in team_pids.get(slot, set()))
+        areas.append(row)
+        in1, in2 = row["p1_team"], row["p2_team"]
+        if (in1 or in2):
+            if status in ("tot", "verpasst"):
+                for slot, inn in (("p1", in1), ("p2", in2)):
+                    if inn:
+                        e = a[slot]
+                        illegal[slot].append(e)
+                        warnings.append(f"{run.pname(slot)}: {e['nick'] or e['name']} ({a['name']}) ist "
+                                        f"{'tot' if status == 'tot' else 'nicht verbunden (Gebiet verloren)'} und darf nicht im Team sein.")
+            elif status == "verbunden":
+                pairs_in_team.append(a)
+                if st["team_sync"] and in1 != in2 and not s.get("solo"):
+                    mismatch.append((a, "p1" if in1 else "p2", "p2" if in1 else "p1"))
+            elif status in ("wartet", "laufend"):
+                slot = "p1" if in1 else "p2"
+                e = a[slot]
+                illegal[slot].append(e)
+                warnings.append(f"{run.pname(slot)}: {e['nick'] or e['name']} ({a['name']}) hat noch keinen Partner – "
+                                f"erst benutzen, wenn {run.pname(run.other(slot))} dort auch gefangen hat.")
+    nm = lambda e: e.get("nick") or e.get("name") or run.species_name(e.get("species", 0))
+    # ---- Seelenband: konkrete Tausch-Vorschläge ----
+    team_size = {k: len(p.get("team", [])) for k, p in s["players"].items()}
+    box_pids = {k: {m["pid"] for m in p.get("box", [])} for k, p in s["players"].items()}
+    reverse = {"p1": [], "p2": []}      # eigene Team-Mitglieder, deren Partner in der Box liegt
+    for a, sin, sout in mismatch:
+        reverse[sin].append(a)
+    used = set()
+    for a, sin, sout in mismatch:
+        if a["name"] in used:
+            continue
+        x, y = a[sin], a[sout]
+        where = "" if y["pid"] in box_pids.get(sout, set()) or not box_pids.get(sout) else " (nicht in der Box gefunden)"
+        bring = None
+        if team_size.get(sout, 0) < 6:
+            bring = f"{run.pname(sout)} nimmt {nm(y)}{where} ins Team"
+            team_size[sout] = team_size.get(sout, 0) + 1
+        else:
+            swap = next((b for b in reverse[sout] if b["name"] not in used and b is not a), None)
+            if swap is not None:
+                used.add(swap["name"])
+                bring = (f"{run.pname(sout)} tauscht {nm(swap[sout])} gegen {nm(y)}{where} "
+                         f"(löst auch {swap['name']})")
+            elif illegal.get(sout):
+                c = illegal[sout].pop(0)
+                bring = f"{run.pname(sout)} tauscht {nm(c)} gegen {nm(y)}{where}"
+            else:
+                bring = (f"{run.pname(sout)} tauscht ein Teammitglied gegen {nm(y)}{where} "
+                         f"(dessen Partner muss dann auch raus)")
+        used.add(a["name"])
+        warnings.append(f"Seelenband {a['name']}: {bring} – oder {run.pname(sin)} legt {nm(x)} in die Box.")
+    # ---- Level-Cap ----
+    caps_view = {}
+    for slot, p in s["players"].items():
+        caps = p.get("caps") or run.g.get("caps")
+        b = p.get("badges")
+        if not caps or b is None:
+            continue
+        gyms = caps["gyms"]
+        if b < len(gyms):
+            cap, nxt = gyms[b], f"{b + 1}. Arena"
+        else:
+            cap, nxt = max(caps["e4"] + [0]), f"Top Vier (Champ Lv. {caps['champ']})"
+        caps_view[slot] = {"badges": b, "cap": cap, "next": nxt}
+        if st.get("level_cap", True):
+            for m in p.get("team", []):
+                if not m.get("is_egg") and (m.get("level") or 0) > cap:
+                    warnings.append(f"Level-Cap: {p['name']}s {nm(m)} ist Lv. {m['level']} – Cap für die {nxt}: "
+                                    f"Lv. {cap}.")
+    if st["type_clause"]:
+        tn = run.g["type_names"]
+        seen = {}
+        for a in pairs_in_team:
+            types = set()
+            for slot in ("p1", "p2"):
+                e = a.get(slot)
+                if e and e.get("types"):
+                    types.add(e["types"][0])
+            for t in types:
+                seen.setdefault(t, []).append(a["name"])
+        for t, names in seen.items():
+            if len(names) > 1:
+                warnings.append(f"Typ-Regel: Primärtyp {tn[t] if t < len(tn) else t} kommt in mehreren Paaren im Team vor "
+                                f"({', '.join(names)}).")
+    banned = {}
+    for a in s["areas"].values():
+        for x in a.get("extra", []):
+            if x.get("note") in ("weitere Begegnung", "Dupe") and x.get("result") == "gefangen":
+                banned[x["pid"]] = (x, a["name"])
+    for slot, p in s["players"].items():
+        for m in p.get("team", []):
+            if m["pid"] in banned:
+                x, where = banned[m["pid"]]
+                grund = "war nicht die erste Begegnung" if x["note"] == "weitere Begegnung" else "ist ein Dupe"
+                warnings.append(f"{p['name']}: {m.get('nick') or x['name']} ({where}) {grund} und zählt nicht – nicht benutzen.")
+    known = {e["pid"] for a in s["areas"].values() for e in [a.get("p1"), a.get("p2")] + a.get("extra", []) if e}
+    for slot, p in s["players"].items():
+        for m in p.get("team", []):
+            if m["pid"] not in known:
+                warnings.append(f"{p['name']}: {run.species_name(m['species'])} im Team ist keinem Gebiet zugeordnet.")
+    counts = {}
+    for r in areas:
+        counts[r["status"]] = counts.get(r["status"], 0) + 1
+    players = {k: dict(p, cap=caps_view.get(k), challenge=run.started(k)) for k, p in s["players"].items()}
+    return {"players": players, "areas": areas, "warnings": warnings, "prompts": s["prompts"],
+            "log": s["log"][-80:], "settings": st, "gameover": s["gameover"], "counts": counts, "now": time.time(),
+            "game": s.get("game"), "solo": bool(s.get("solo")),
+            "new_save": s.get("new_save")}

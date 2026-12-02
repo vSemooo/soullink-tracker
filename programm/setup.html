@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soul Link · Start</title>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: freundlicher Startbildschirm, ein Schritt nach dem anderen
+   IDEA: Konsolen-Menü eines Spiels – große Auswahlkarten, ein roter Startknopf
+   PICTURE: zwei Rollen-Karten oben, Formular darunter, Status-Ampeln nach dem Start
+   COLOUR and TYPE: Platin-Graphit, Silber, Pokéball-Rot; Rubik
+   LAYOUT: eine ruhige Spalte bis 640px, Status-Karte ersetzt das Formular nach dem Start */
+:root{color-scheme:light dark;--bg:light-dark(#eef0f3,#15171b);--panel:light-dark(#fff,#1f2228);--line:light-dark(#d8dce2,#2f333b);
+--ink:light-dark(#16181c,#e9ebef);--mute:light-dark(#5d6470,#9aa1ad);--red:#e3350d;--gold:#c99a1e;--ok:light-dark(#11804a,#3ccf86);--warn:light-dark(#a25b00,#f2a93b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:14px max(4vw,16px);background:#1a1c21;color:#eef0f3;border-bottom:4px solid var(--red)}
+header h1{font-size:21px;margin:0}
+.ball{width:26px;height:26px;border-radius:50%;background:linear-gradient(var(--red) 46%,#111 46% 54%,#f4f4f4 54%);border:2px solid #111;position:relative;flex:none}
+.ball:after{content:"";position:absolute;inset:7px;border-radius:50%;background:#f4f4f4;border:2px solid #111}
+main{max-width:640px;margin:24px auto;padding:0 16px;display:grid;gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;display:grid;gap:16px}
+h2{font-size:17px;margin:0}
+.roles{display:grid;grid-template-columns:1fr 1fr;gap:12px}.role.solo{grid-column:1/-1;min-height:0}
+.role{border:2px solid var(--line);border-radius:14px;padding:14px;cursor:pointer;background:none;color:var(--ink);font:inherit;text-align:left;display:grid;gap:4px;min-height:96px}
+.role b{font-size:17px}.role span{color:var(--mute);font-size:14px}
+.role[aria-pressed=true]{border-color:var(--red);background:color-mix(in srgb,var(--red) 10%,var(--panel))}
+label{display:grid;gap:6px;font-weight:500;font-size:15px}
+label small,.hint{font-weight:400;color:var(--mute);font-size:13px}
+input[type=text]{font:inherit;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.btn{font:inherit;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:9px 14px;cursor:pointer;min-height:44px}
+.btn.primary{background:var(--red);border-color:var(--red);color:#fff;font-weight:700;font-size:18px;width:100%}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.segb{display:grid;gap:2px;text-align:center;font-weight:500}.segb small{font-weight:400;color:var(--mute);font-size:12px}.segb[aria-pressed=true]{border:2px solid var(--red);background:color-mix(in srgb,var(--red) 10%,var(--panel))}
+.btn.danger{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+.runcur{display:grid;gap:2px}.runcur b{font-size:16px}
+.runlist{display:grid;gap:8px;margin-top:10px}.runitem{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.runitem .hint{display:block}
+.btn:disabled{opacity:.6;cursor:wait}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.check{display:flex;gap:10px;align-items:center;font-weight:400}.check input{width:20px;height:20px;accent-color:var(--red)}
+.err{color:#fff;background:var(--red);border-radius:10px;padding:10px 12px}
+.ips{display:flex;gap:8px;flex-wrap:wrap}.ips code{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:15px}
+.lamp{display:grid;grid-template-columns:18px 1fr;gap:10px;align-items:start}
+.dot{width:14px;height:14px;border-radius:50%;margin-top:5px;background:var(--warn);box-shadow:0 0 0 4px color-mix(in srgb,var(--warn) 22%,transparent)}
+.dot.ok{background:var(--ok);box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 22%,transparent)}
+.lamp b{display:block}.lamp span{color:var(--mute);font-size:14px}
+a.btn{display:block;text-align:center;text-decoration:none}
+details{font-size:13px;color:var(--mute)}pre{white-space:pre-wrap;margin:8px 0 0;max-height:220px;overflow:auto}
+[hidden]{display:none!important}
+@media(max-width:480px){.roles{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><div class="ball"></div><h1>Nuzlocke &amp; Soul Link · Platin &amp; Schwarz 2</h1></header>
+<main>
+  <section class="card" id="form">
+    <h2>Wie spielst du?</h2>
+    <div class="roles">
+      <button class="role" type="button" data-mode="host" aria-pressed="false"><b>Ich hoste</b><span>Der Run läuft auf meinem PC, mein Partner verbindet sich zu mir.</span></button>
+      <button class="role" type="button" data-mode="join" aria-pressed="false"><b>Ich spiele mit</b><span>Mein Partner hostet, ich verbinde mich zu ihm.</span></button>
+      <button class="role solo" type="button" data-mode="solo" aria-pressed="false"><b>Allein spielen</b><span>Normaler Nuzlocke ohne Partner – alles bleibt auf diesem PC.</span></button>
+    </div>
+    <label>Dein Name<input type="text" id="name" autocomplete="off" maxlength="24"></label>
+    <label id="codebox">Raum-Code <small>Ein Wort, das ihr beide gleich eingebt – schützt den Run vor fremden Änderungen.</small><input type="text" id="code" autocomplete="off"></label>
+    <label id="hostbox" hidden>IP deines Partners <small>Seine Hamachi- (25.x) oder Radmin-IP (26.x).</small><input type="text" id="host" autocomplete="off" inputmode="decimal"></label>
+    <div id="mybox" hidden><div class="hint">Diese IP gibst du deinem Partner (Hamachi 25.x / Radmin 26.x):</div><div class="ips" id="ips"></div></div>
+    <div style="display:grid;gap:8px">
+      <b>Typen und Werte</b>
+      <div class="seg" role="group" aria-label="Typen und Werte">
+        <button class="btn segb" type="button" data-vals="original" aria-pressed="true">Original<small>keine ROM nötig</small></button>
+        <button class="btn segb" type="button" data-vals="custom" aria-pressed="false">Custom<small>aus eurer randomisierten ROM</small></button>
+      </div>
+      <div class="hint" id="valhint">Es gelten die normalen Typen und Basiswerte von Platin bzw. Schwarz 2.</div>
+      <div id="rombox" hidden style="display:grid;gap:8px">
+        <div class="row" style="justify-content:space-between">
+          <span class="hint" id="romtxt">Noch keine ROM gewählt</span>
+          <div class="row"><button class="btn" type="button" id="rombtn">ROM auswählen …</button><button class="btn" type="button" id="romforget" hidden>Vergessen</button></div>
+          <input type="file" id="romfile" accept=".nds" hidden>
+        </div>
+        <div class="hint">Die ROM (Platin oder Schwarz 2) wird nur einmal gelesen. Gespeichert werden nur Typen und Basiswerte, nicht die ROM selbst.</div>
+      </div>
+    </div>
+    <label class="check"><input type="checkbox" id="auto"> Beim nächsten Start sofort loslegen</label>
+    <div class="err" id="err" hidden></div>
+    <button class="btn primary" type="button" id="start">Start</button>
+  </section>
+
+  <section class="card" id="status" hidden>
+    <h2 id="sttitle">Tracker läuft</h2>
+    <div class="lamp"><i class="dot" id="d1"></i><div><b>Verbindung</b><span id="link"></span></div></div>
+    <div class="lamp"><i class="dot" id="d2"></i><div><b>Spiel</b><span id="game"></span></div></div>
+    <a class="btn primary" id="open" target="_blank" rel="noopener">Tracker öffnen</a>
+    <div class="row"><button class="btn" type="button" id="quit">Tracker beenden</button></div>
+    <details><summary>Protokoll</summary><pre id="log"></pre></details>
+  </section>
+  <section class="card" id="runcard">
+    <h2>Run</h2>
+    <div id="runcur" class="runcur"></div>
+    <div class="row">
+      <button class="btn" type="button" id="newrun">Neuen Run starten</button>
+      <button class="btn danger" type="button" id="newrunok" hidden>Ja, neuen Run starten</button>
+      <button class="btn" type="button" id="newrunno" hidden>Abbrechen</button>
+    </div>
+    <div class="hint" id="runhint">Der aktuelle Run wird automatisch mit Datum archiviert und kann unten jederzeit wiederhergestellt werden.</div>
+    <details id="oldruns"><summary>Alte Runs (<span id="oldcount">0</span>)</summary><div id="runlist" class="runlist"></div></details>
+  </section>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+let mode=null, built=false, vals='original', romName='';
+function setVals(v){vals=v;document.querySelectorAll('.segb').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.vals===v)));$('rombox').hidden=v!=='custom';$('valhint').textContent=v==='custom'?'Typen und Basiswerte kommen aus eurer ROM – nötig, wenn der Randomizer Typen oder Werte verändert hat.':'Es gelten die normalen Typen und Basiswerte von Platin bzw. Schwarz 2.'}
+function setMode(m){mode=m;document.querySelectorAll('.role').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===m)));
+  $('hostbox').hidden=m!=='join';$('mybox').hidden=m!=='host';$('codebox').hidden=m==='solo';
+  $('start').textContent=m==='solo'?'Nuzlocke starten':'Start';lastRuns='';if(built)state();}
+function showErr(t){$('err').hidden=!t;$('err').textContent=t||''}
+async function state(){
+  let s;try{s=await (await fetch('/api/state'+(mode?'?mode='+mode:''),{cache:'no-store'})).json()}catch(e){$('sttitle').textContent='Tracker beendet';return}
+  if(!built){built=true;const c=s.settings||{};$('name').value=c.name||'';$('code').value=c.code||'';$('host').value=c.host||'';
+    $('auto').checked=!!c.autostart;if(c.mode)setMode(c.mode);setRom(c.rom_name);setVals(c.values||(c.rom_name?'custom':'original'))}
+  $('ips').replaceChildren(...(s.ips.length?s.ips:['(keine gefunden – Hamachi/Radmin an?)']).map(ip=>{const e=document.createElement('code');e.textContent=ip;return e}));
+  $('form').hidden=s.running;$('status').hidden=!s.running;
+  if(s.error&&!s.running)showErr(s.error);
+  if(s.running){
+    $('sttitle').textContent=s.mode==='host'?'Tracker läuft (Host)':s.mode==='solo'?'Tracker läuft (allein)':'Tracker läuft (Mitspieler)';
+    $('link').textContent=s.link;$('d1').classList.toggle('ok',!!s.link_ok);
+    $('game').textContent=s.game_ok?(s.game.replace('verbunden – ','Pokémon ')+' in melonDS gefunden – wird mitgelesen'):s.game;$('d2').classList.toggle('ok',!!s.game_ok);
+    $('open').href=s.ui_url+(($('code')&&$('code').value.trim())?'#code='+encodeURIComponent($('code').value.trim()):'');
+  }
+  $('log').textContent=s.logs.join('\n');
+  renderRuns(s);
+}
+function setRom(name){romName=name||'';$('romtxt').textContent=name?('Typen und Basiswerte aus '+name):'Noch keine ROM gewählt';$('romforget').hidden=!name}
+document.querySelectorAll('.segb').forEach(b=>b.addEventListener('click',()=>setVals(b.dataset.vals)));
+document.querySelectorAll('.role').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
+$('rombtn').addEventListener('click',()=>$('romfile').click());
+$('romfile').addEventListener('change',async()=>{
+  const f=$('romfile').files[0];if(!f)return;$('rombtn').disabled=true;$('romtxt').textContent='Lese ROM …';showErr('');
+  try{const r=await (await fetch('/api/rom',{method:'POST',headers:{'X-File-Name':encodeURIComponent(f.name)},body:f})).json();
+    if(r.error){showErr(r.error);setRom('')}else{setRom(r.name+' ('+r.changed+' Arten mit neuen Typen)')}}
+  catch(e){showErr('ROM konnte nicht gesendet werden.')}
+  $('rombtn').disabled=false;$('romfile').value='';
+});
+$('romforget').addEventListener('click',async()=>{await fetch('/api/forget_rom',{method:'POST',body:'{}'});setRom('')});
+$('start').addEventListener('click',async()=>{
+  showErr('');if(!mode)return showErr('Bitte zuerst auswählen: hosten, mitspielen oder allein spielen.');
+  if(!$('name').value.trim())return showErr('Bitte deinen Namen eingeben.');
+  if(mode==='join'&&!$('host').value.trim())return showErr('Bitte die IP deines Partners eingeben.');
+  if(vals==='custom'&&!romName)return showErr('Für „Custom“ bitte einmal eure ROM auswählen – oder „Original“ nehmen.');
+  $('start').disabled=true;
+  const r=await (await fetch('/api/start',{method:'POST',body:JSON.stringify({mode,name:$('name').value.trim(),code:$('code').value.trim(),host:$('host').value.trim(),autostart:$('auto').checked,values:vals})})).json();
+  $('start').disabled=false;if(r.error)showErr(r.error);state();
+});
+$('quit').addEventListener('click',async()=>{try{await fetch('/api/quit',{method:'POST',body:'{}'})}catch(e){}$('sttitle').textContent='Tracker beendet – du kannst dieses Fenster schließen.'});
+
+function fmtDate(t){if(!t)return '–';const d=new Date(t*1000);return d.toLocaleDateString('de-DE')+' '+d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})}
+function runLine(r){return r.solo?`Nuzlocke · ${r.game} · ${r.players.length?r.players[0]:'noch kein Spieler'} · ${r.paare} gefangen · ${r.tote} Tote${r.gameover?' · Game Over':''}`
+  :`Soul Link · ${r.game} · ${r.players.length?r.players.join(' & '):'noch keine Spieler'} · ${r.paare} Paare · ${r.tote} Tote${r.gameover?' · Game Over':''}`}
+let lastRuns='';
+function renderRuns(s){
+  const r=s.run;
+  $('runcur').innerHTML=r?`<b>${esc(runLine(r))}</b><span class="hint">angelegt ${fmtDate(r.created)} · zuletzt ${fmtDate(r.last)}</span>`:'<span class="hint">Noch kein Run – wird beim ersten Start automatisch angelegt.</span>';
+  const join=s.running&&s.mode==='join';
+  $('newrun').disabled=join;$('runhint').textContent=join?'Den Run verwaltet der Host – neuen Run bitte bei ihm starten.':'Der aktuelle Run wird automatisch mit Datum archiviert und kann unten jederzeit wiederhergestellt werden.';
+  const key=JSON.stringify(s.runs)+join;if(key===lastRuns)return;lastRuns=key;
+  $('oldcount').textContent=s.runs.length;
+  $('runlist').innerHTML=s.runs.length?s.runs.map(x=>`<div class="runitem"><div><b>${esc(runLine(x))}</b><span class="hint">${fmtDate(x.created)} – ${fmtDate(x.last)}</span></div><button class="btn" type="button" data-restore="${esc(x.file)}"${join?' disabled':''}>Wiederherstellen</button></div>`).join(''):'<span class="hint">Noch keine alten Runs.</span>';
+}
+const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function runAction(path,body){showErr('');const r=await (await fetch(path,{method:'POST',body:JSON.stringify(Object.assign({mode},body||{}))})).json();if(r.error){showErr(r.error);alertRun(r.error)}lastRuns='';state()}
+function alertRun(t){$('runhint').textContent=t}
+$('newrun').addEventListener('click',()=>{$('newrun').hidden=true;$('newrunok').hidden=false;$('newrunno').hidden=false});
+$('newrunno').addEventListener('click',()=>{$('newrun').hidden=false;$('newrunok').hidden=true;$('newrunno').hidden=true});
+$('newrunok').addEventListener('click',async()=>{$('newrunno').click();await runAction('/api/new_run')});
+$('runlist').addEventListener('click',async ev=>{const b=ev.target.closest('[data-restore]');if(!b)return;
+  if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Sicher? Nochmal klicken';b.classList.add('danger');return}
+  await runAction('/api/restore_run',{file:b.dataset.restore})});
+state();setInterval(state,1500);
+}
+</script>
+</body>
+</html>

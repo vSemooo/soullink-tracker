@@ -1,0 +1,274 @@
+SOUL-LINK-TRACKER für Pokémon Platin (DE) + melonDS
+====================================================
+
+Was er macht
+------------
+Der Tracker liest das laufende Spiel live aus melonDS und trägt automatisch ein:
+  - wilde Begegnungen (Art, Level, Gebiet), inkl. Doppelkämpfe, Shinys
+  - den Ausgang: gefangen / besiegt / geflohen / Gegner geflohen / verloren
+  - K.O.s eurer Pokémon (auch direkt nach einer Niederlage)
+  - Starter automatisch, Geschenk-Pokémon/Eier/Tausch als Rückfrage
+  - wo ihr gerade seid und ob ihr gerade kämpft
+Beide sehen denselben Stand im Browser, live.
+
+Soul-Link-Regeln (in der Oberfläche an/aus schaltbar)
+  - Nur die erste Begegnung pro Gebiet zählt (alle Etagen einer Höhle = ein Gebiet).
+  - Die Begegnungen beider Spieler im selben Gebiet sind ein Paar (Seelenband).
+  - Wenn einer seine Begegnung nicht fängt -> Gebiet für beide verloren ("verpasst").
+  - Stirbt ein Pokémon, stirbt sein Partner mit (wird automatisch markiert).
+  - Dupes-Klausel: schon gefangene Entwicklungslinie zählt nicht, die nächste Begegnung zählt.
+  - Shiny-Klausel: Shinys verbrauchen kein Gebiet.
+  - Typ-Regel: kein Primärtyp doppelt unter den Paaren im Team (Warnung).
+  - Partner müssen gemeinsam im Team bzw. in der Box sein (Warnung).
+  - Statics/Legendäre (Uxie, Azelf, Heatran, Giratina, Regis, Rotom, Kryppuk, Traunfugil …)
+    zählen als eigenes Gebiet "<Ort> (Static)" und verbrauchen die normale Begegnung nicht.
+    Sie sind von der Dupes-Klausel ausgenommen.
+  - Umherstreifer (Vesprit, Cresselia …) bekommen ein eigenes Paar (gepaart über ihren
+    festen Platz im Spielstand, nicht über die Art). Flieht er, bleibt die
+    Begegnung offen ("streift noch umher"), bis ihr ihn fangt oder besiegt.
+  - Kampf verloren (alle besiegt) -> Game-Over-Hinweis.
+Der Tracker verbietet nichts im Spiel, er zeigt Warnungen an. Alles lässt sich
+über "Bearbeiten" in der Gebiets-Tabelle korrigieren (Raum-Code nötig).
+
+
+Einrichtung (beide)
+-------------------
+1. Python installieren: https://www.python.org/downloads/
+   Beim Installieren "Add python.exe to PATH" anhaken.
+2. Diesen Ordner entpacken (irgendwohin).
+3. Optional, nur wenn ihr eure randomisierte ROM für die Typen angeben wollt:
+   In der Eingabeaufforderung:  pip install ndspy
+
+Ohne Python (EXE)
+-----------------
+Einer von euch installiert einmalig Python und doppelklickt "EXE bauen.bat".
+Heraus kommt SoulLink-Tracker.exe (eine Datei, ca. 10-40 MB). Die könnt ihr beide
+benutzen und weitergeben - zum Starten braucht dann niemand mehr Python.
+EXE doppelklicken -> das Startfenster öffnet sich im Browser (wie oben beschrieben).
+Einstellungen und Run liegen neben der EXE.
+Hinweis: Windows Defender/Virenscanner melden selbstgebaute EXE-Dateien manchmal
+fälschlich als verdächtig (das Programm liest den Speicher von melonDS). Dann die
+Datei als vertrauenswürdig zulassen.
+
+Verbindung über das Internet
+----------------------------
+Der Mitspieler muss den PC des Hosts erreichen (Port 8765, TCP). Am einfachsten:
+  - Radmin VPN oder Hamachi (beide kostenlos): beide in dasselbe Netzwerk,
+    der Mitspieler nimmt die Radmin-/Hamachi-IP des Hosts.
+    Bei Hamachi: in der Firewall-Abfrage für Python bzw. die EXE auch
+    "öffentliche Netzwerke" erlauben.
+  - Oder: Portfreigabe für TCP 8765 im Router des Hosts, dann die öffentliche IP.
+Beim ersten Start fragt Windows, ob Python ins Netzwerk darf -> beim Host "Zulassen".
+
+Starten
+-------
+Doppelklick auf "Tracker starten.bat" (oder auf SoulLink-Tracker.exe, siehe unten).
+Im Browser öffnet sich das Startfenster:
+  1. "Ich hoste" oder "Ich spiele mit" anklicken
+  2. Name und Raum-Code eingeben (beide denselben Code), als Mitspieler die IP des Hosts
+     (der Host sieht seine Hamachi-/Radmin-IP direkt im Startfenster)
+  3. "ROM auswählen …" -> eure randomisierte ROM (wird nur einmal gelesen)
+  4. Start -> "Tracker öffnen"
+Danach melonDS starten und ins Spiel gehen. Die Ampel "Spiel" wird grün, sobald das
+Spiel gefunden ist. Alles wird gespeichert; mit dem Haken "Beim nächsten Start sofort
+loslegen" startet der Tracker beim nächsten Mal ohne Klicks.
+Das schwarze Fenster offen lassen, solange ihr spielt (Schließen beendet den Tracker).
+
+Der Run wird beim Host in "soullink_run.json" gespeichert. Für eine Pause einfach
+alles schließen; beim nächsten Start geht es mit demselben Stand weiter.
+Neuer Run: soullink_run.json löschen oder umbenennen.
+
+Unterschiedliche Randomizer-Seeds
+---------------------------------
+Funktioniert. Gepaart wird immer über den Ort (bzw. den Umherstreifer-Platz), nie über die Art.
+  - Jeder sollte beim Start SEINE EIGENE ROM angeben (Pfad ins Fenster ziehen, pip install ndspy),
+    sonst rechnet die Typ-Regel mit den Original-Typen.
+  - Jeder patcht seine eigene randomisierte ROM mit platin_intro_skip.py.
+  - Die Dupes-Klausel nutzt die Original-Entwicklungslinien. Habt ihr "zufällige Entwicklungen"
+    im Randomizer an, kann sie danebenliegen -> dann in den Regeln ausschalten.
+
+Wichtig
+-------
+- Tracker am besten VOR dem ersten Schritt ins Gras starten. Beim ersten Kontakt
+  wird das erste unbekannte Pokémon im Team als Starter eingetragen.
+- Funktioniert nur mit Pokémon Platin DEUTSCH (Spielcode CPUD), so wie eure ROM.
+- melonDS im normalen DS-Modus (nicht DSi-Modus).
+- Gebiete heißen wie im Spiel; Geschenke fragt der Tracker nach (zählen/ignorieren).
+
+Probleme?
+---------
+"melonDS nicht gefunden"      -> Läuft melonDS? Heißt die .exe anders, mit
+                                 --emu <Teil des Namens> starten.
+"Spiel noch nicht gefunden"   -> Erst ins Spiel laden (über den Titelbildschirm hinaus).
+"Kein Zugriff"                -> Tracker und melonDS als gleicher Benutzer starten
+                                 (notfalls Tracker als Administrator).
+"Host nicht erreichbar"       -> IP prüfen, Radmin/Hamachi verbunden? Firewall beim Host?
+Begegnung falsch erkannt      -> In der Tabelle auf "Bearbeiten" und korrigieren.
+
+Kommandozeile (für Profis)
+--------------------------
+python soullink.py host --name Ben --code geheim [--rom pfad.nds] [--port 8765]
+python soullink.py join --name Tim --host 26.1.2.3 --code geheim [--rom pfad.nds]
+Weitere Optionen: --pid <Prozess-ID>, --emu <Name>, --no-game, --run <datei.json>
+
+TEAM-DETAILS (KP, Wesen, IS, EVs, Werte)
+  Unter den beiden Teams gibt es den Bereich "Team-Details". Er zeigt für jedes
+  Pokémon beider Spieler live:
+  - KP (auch während des Kampfes), Status (Gift, Paralyse …), "im Kampf"
+  - Wesen mit + (rot, ▲) und − (blau, ▼) Wert
+  - IS (DVs), EVs und den tatsächlichen Wert jeder Statuszahl, mit Summen
+  - Kampfwerte-Stufen im Kampf (z. B. Angriff −1 nach Heuler)
+  - Attacken mit AP, Fähigkeit und Item
+  Mit den Häkchen oben rechts blendet ihr einzelne Teile ein und aus.
+  Jeder kann das für sich einstellen, der Browser merkt es sich.
+  Hinweis: Neue EVs zählen in Gen 4 sofort, der Wert steigt aber erst beim
+  nächsten Level-Up (oder wenn das Pokémon in die Box und zurück kommt).
+
+BANK (PC-BOXEN)
+  Der Bereich "Bank" zeigt alle Pokémon in euren Boxen: Level, Gebiet,
+  Paarfarbe und ob es tot ist. Ein Klick auf ein Pokémon zeigt Wesen, IS,
+  EVs und Werte (dieselben Häkchen wie bei den Team-Details).
+  Die Box speichert keine fertigen Werte – der Tracker rechnet sie aus.
+  Dafür braucht er die Basiswerte eurer randomisierten ROM: einmal im
+  Startfenster die ROM auswählen (wie für die Typen). Wer die ROM vor
+  diesem Update schon ausgewählt hatte, wählt sie einmal neu aus.
+
+SCHON LAUFENDER SPIELSTAND (IMPORT)
+  Am besten startet ihr den Tracker ab dem ersten Schritt eines neuen Spiels.
+  Mit einem laufenden Spielstand geht es trotzdem:
+  - Beim Start liest der Tracker Team und Boxen und trägt jedes gefangene
+    Pokémon nach seinem Fangort ins richtige Gebiet ein (Starter erkennt er
+    auch). Gleiche Gebiete bei beiden Spielern werden automatisch ein Paar.
+  - Geschenke und Eier fragt er nach, wie im laufenden Spiel.
+  - Nicht gefangene Begegnungen (weggelaufen, besiegt) stehen nicht im
+    Spielstand: rechts unter "Begegnung nachtragen" eintragen.
+  - Tote: Wer im Team 0 KP hat, wird erkannt. Tote in der Box in der
+    Gebiete-Tabelle über "Bearbeiten" auf tot setzen.
+  - Liegen zwei Pokémon mit demselben Fangort vor, zählt das erste;
+    das zweite steht mit "zählt nicht" da – bitte prüfen.
+
+POKÉMON SCHWARZ 2 (DE)
+  Der Tracker erkennt von selbst, ob Platin oder Schwarz 2 im Emulator läuft.
+  Es funktioniert alles wie bei Platin: Begegnungen (auch nicht gefangene),
+  Fang / Flucht / besiegt, K.O.s, Team-Details mit KP live, Bank und Import.
+  - Beide spielen dasselbe Spiel. Ein Run ist entweder Platin oder Schwarz 2.
+    Für Schwarz 2 einen neuen Run anlegen (andere Run-Datei bzw. die alte
+    soullink_run.json vorher umbenennen).
+  - melonDS im normalen DS-Modus laufen lassen (Einstellung "Console type: DS",
+    Standard). Im DSi-Modus liegen die Daten woanders.
+  - Die Schwarz-2-ROM im Startfenster einmal auswählen (eure randomisierte),
+    damit Typen und Basiswerte stimmen.
+  - In Schwarz 2 gibt es kein Ergebnis-Feld im Speicher: Der Tracker leitet
+    den Ausgang ab (Gegner 0 KP = besiegt, Pokémon im Team/Box = gefangen,
+    sonst geflohen). Das Ergebnis erscheint erst, wenn ihr nach dem Fang
+    Pokédex und Spitzname durch habt.
+  - Legendäre/Statics erkennt der Tracker in Schwarz 2 nicht als eigenes
+    Gebiet. Bei Bedarf in der Gebiete-Tabelle per Hand anpassen.
+  - Geschenk-Pokémon ohne Ei werden beim Import nach ihrem Fundort eingetragen.
+
+TYPEN UND WERTE: ORIGINAL ODER CUSTOM
+  Im Startfenster wählt jeder unter "Typen und Werte":
+  - Original: keine ROM nötig. Es gelten die normalen Typen und Basiswerte.
+    Richtig, wenn der Randomizer Typen und Basiswerte NICHT verändert hat.
+  - Custom: einmal die eigene randomisierte ROM auswählen. Nötig, wenn der
+    Randomizer Typen oder Basiswerte verändert hat (sonst stimmen Typ-Regel
+    und die Werte der Box-Pokémon nicht).
+  Die Wahl wird gespeichert. Jeder stellt das für sich ein.
+
+NEUER RUN / ALTE RUNS
+  Im Startfenster gibt es den Bereich "Run":
+  - "Neuen Run starten" (zweimal bestätigen): Der aktuelle Run wird mit
+    Datum, Spiel und Spielernamen in den Ordner "alte_runs" archiviert und
+    ein leerer Run beginnt. Geht auch, während der Tracker läuft.
+  - "Alte Runs": Liste aller archivierten Runs mit Spiel, Spielern, Paaren
+    und Toten. "Wiederherstellen" (zweimal klicken) holt einen zurück – der
+    gerade laufende Run wird dabei ebenfalls archiviert, nichts geht verloren.
+  - Nur der Host verwaltet den Run. Beim Mitspieler sind die Knöpfe gesperrt.
+  - Für einen neuen Run in melonDS ein neues Spiel anfangen (alter Spielstand
+    würde sonst importiert). Bei neuem Seed mit "Custom" die neue ROM wählen.
+
+ENTWICKLUNG & NEUE ATTACKEN
+  In den Team-Details (Häkchen "Entwicklung & neue Attacken") und in der
+  Bank steht bei jedem Pokémon, wie es sich weiterentwickelt (z. B. "Lv. 17
+  in 1 Lv.", "Feuerstein", "Tausch") und welche Attacken es als Nächstes
+  per Level-Up lernt. Mit "Custom" kommen die Daten aus eurer
+  randomisierten ROM (Randomizer ändert oft Attacken und Entwicklungen).
+  Liegt eine Level-Entwicklung über dem Level-Cap, steht "über Cap" dabei.
+
+LEVEL-CAP
+  Der Tracker liest eure Orden aus und zeigt bei jedem Spieler
+  "x Orden · Level-Cap NN (nächste Arena)". Das Cap ist das höchste Level
+  im Team des nächsten Arenaleiters, nach 8 Orden das der Top Vier.
+  Mit "Custom" werden die Level aus eurer ROM gelesen (falls der Randomizer
+  Trainer-Level verändert hat). Liegt ein Team-Pokémon drüber, erscheint eine
+  Warnung. Abschalten: Regel "Level-Cap" rechts.
+
+SEELENBAND-TAUSCH
+  Statt nur "muss ins Team" sagt der Tracker jetzt konkret, was zu tun ist,
+  z. B. "Tim tauscht Zubat gegen Bidiza (löst auch Route 203) – oder Lena
+  legt Staralili in die Box." Ist das Team voll, schlägt er bevorzugt einen
+  Tausch vor, der gleich zwei Paare repariert.
+
+SEELENBANDE (WER MIT WEM)
+  Der Bereich "Seelenbande" zeigt alle verbundenen Paare: links das Pokémon
+  von Spieler 1, rechts das seines Partners, in der Mitte das Gebiet. Jedes
+  Paar hat seine eigene Farbe (dieselbe wie in Team und Bank) und bei jedem
+  Pokémon steht "im Team", "in der Box" oder "tot".
+  Filter: Alle / Im Team / Lebend / Tot.
+  In den Team-Details und in der Bank steht zusätzlich bei jedem Pokémon
+  "Seelenband mit X von <Partner>" samt dessen Standort. Fährt man mit der
+  Maus über ein Team-Pokémon oben, steht der Partner im Hinweis.
+
+EINZELSPIELER (NORMALER NUZLOCKE)
+  Im Startfenster "Allein spielen" wählen, Namen eingeben, "Nuzlocke starten".
+  - Kein Raum-Code, keine IP, kein Hamachi – alles bleibt auf diesem PC.
+  - Es gilt alles wie im Soul Link: Begegnungen live, nur die erste pro
+    Gebiet, Dupes/Shiny-Klausel, Level-Cap, Team-Details, Bank, Import.
+    Nur ohne Partner: kein Seelenband, keine Paare. Status heißt "gefangen".
+  - Der Solo-Run liegt in einer eigenen Datei (nuzlocke_solo.json) und
+    stört euren Soul-Link-Run nicht. Alte Solo-Runs stehen ebenfalls unter
+    "Alte Runs" (mit "Nuzlocke" gekennzeichnet).
+  - Konsole: python soullink.py solo --name Lena
+
+== Challenge-Start, Bearbeiten, Reroll ==
+- Die Challenge startet automatisch mit der ERSTEN WILDEN Begegnung.
+  Rivalen-/Trainerkämpfe davor (K.O.s, Niederlagen) zählen nicht.
+  Oben beim Spieler steht solange "Challenge startet mit der ersten wilden
+  Begegnung" – mit "Jetzt starten" kannst du sie auch manuell starten.
+- Bearbeiten (rechts in jeder Gebietszeile):
+  Ergebnis ändern, als tot markieren, Eintrag löschen,
+  "Reroll (zählt nicht)" -> die NÄCHSTE Begegnung in diesem Gebiet zählt,
+  "Pokémon ändern" -> falsche Erkennung korrigieren,
+  "Weitere Begegnungen" -> "Doch zählen" macht eine Extra-Begegnung zur gültigen.
+- Dupes-Regel (Regeln-Kasten): zählt eigene Fänge, optional auch die des
+  Partners und tote/verpasste Begegnungen. Ganze Entwicklungslinien zählen
+  (auch bei Custom-ROM). Dupes werden automatisch übersprungen.
+- WICHTIG: Den Tracker über "Tracker öffnen" im Setup starten – dann ist der
+  Raum-Code automatisch gesetzt und Bearbeiten funktioniert.
+
+== Weitere Regeln ==
+- Sicherheitsnetz: Liegt nach einem Kampf ein Pokémon mit 0 KP im Team und der
+  Tracker hat den K.O. live verpasst, wird es trotzdem als tot eingetragen
+  (inkl. Seelenband-Partner). Falls falsch: Bearbeiten -> wiederbeleben.
+- Nicht automatisch prüfbar (bitte selbst einhalten): keine Items im Kampf,
+  Kampfstil "Folgen" statt "Wechsel", Bonus-/Hausregeln.
+
+== Neuer Spielstand / Run wechseln ==
+- Startest du ein neues Spiel, erkennt der Tracker das an der neuen Trainer-ID.
+  Oben erscheint dann "Neuer Spielstand erkannt" mit zwei Knöpfen:
+    "Neuen Run starten" -> alter Run wird mit Datum archiviert, neuer leerer Run beginnt.
+    "Ist derselbe Run"  -> Tracker merkt sich den neuen Spielstand und macht weiter.
+  Bis du dich entscheidest, trägt der Tracker für diesen Spieler nichts ein.
+  Lädst du wieder den alten Spielstand, verschwindet die Meldung von selbst.
+- Unten rechts im Tracker gibt es den Bereich "Run": neuen Run starten und
+  alte Runs mit "Wechseln" zurückholen (der aktuelle wird dabei archiviert).
+- Run wechseln kann nur der Host bzw. wer allein spielt, und zwar auf seinem
+  eigenen PC (Tracker über "Tracker öffnen" bzw. localhost geöffnet).
+
+== Automatische Updates (GitHub) ==
+- Die EXE wird nur noch EINMAL gebaut (EXE bauen.bat in diesem Projekt).
+- Bei jedem Start fragt sie GitHub (vSemooo/soullink-tracker), ob es eine neue
+  Version gibt, und lädt sie in den Ordner "programm" neben der EXE.
+- Ohne Internet startet die zuletzt geladene Version.
+- Euer Run und eure Einstellungen liegen neben der EXE und bleiben unberührt.
+- Dein Kollege macht genau dasselbe – er bekommt Updates automatisch.
