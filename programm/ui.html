@@ -99,6 +99,7 @@ table.stats tr.sum td{font-weight:500;border-bottom:0}
 .moves span{border:1px solid var(--line);border-radius:7px;padding:2px 7px;display:flex;justify-content:space-between;gap:6px}
 .moves em{font-style:normal;color:var(--mute)}
 .stx{color:var(--warn)}.act{color:var(--red)}.bup{color:var(--red)!important}.bdn{color:#2f7de1!important}
+.badgebar[hidden],.runchip[hidden],.hbtn[hidden]{display:none!important}
 .badgebar{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 16px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 .badges{display:flex;gap:10px;flex-wrap:wrap}
 .bdg{display:grid;justify-items:center;gap:3px;width:64px;text-align:center}
@@ -110,7 +111,7 @@ table.stats tr.sum td{font-weight:500;border-bottom:0}
 .capbox{margin-left:auto;text-align:right}.capbox b{font-size:22px}.capbox .sub{display:block}
 .mon.egg{background:var(--panel)}.mon .eggi{font-size:34px;line-height:56px;height:52px}
 .hbtn{background:#2a2d34;color:#eef0f3;border-color:#3a3e47}
-.counts+.hbtn{margin-left:8px}
+.counts+.hbtn,.counts+.runchip{margin-left:8px}.runchip{font-size:14px;font-weight:700;padding:4px 11px;border-radius:99px;background:#2a2d34;color:#eef0f3}.hbtn{margin-left:8px}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;z-index:60;padding:16px}.modal[hidden]{display:none}
 .dlg{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 20px 18px;width:min(580px,100%);max-height:85vh;overflow:auto}
 .dlgtop{display:flex;justify-content:space-between;align-items:center;gap:12px}.dlgtop h2{margin:0;font-size:18px}
@@ -168,7 +169,9 @@ table.stats tr.up td{color:var(--red)}table.stats tr.dn td{color:#4f8ff7}
 </style>
 </head>
 <body>
-<header><div class="ball"></div><h1 id="title">Soul Link</h1><div class="counts" id="counts"></div><button class="mini hbtn" data-rules="open">ⓘ Regeln</button></header>
+<header><div class="ball"></div><h1 id="title">Soul Link</h1><div class="counts" id="counts"></div><span class="runchip" id="runchip" hidden></span><button class="mini hbtn" id="newrunbtn" data-newrun="ask" hidden>Neuer Run</button><button class="mini hbtn" data-rules="open">ⓘ Regeln</button></header>
+<div class="modal" id="newrundlg" hidden><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="newrunh"><div class="dlgtop"><h2 id="newrunh">Neuen Run starten?</h2><button class="mini" data-newrun="cancel" aria-label="Schließen">✕</button></div>
+<p id="newruntxt" style="margin:10px 0 14px"></p><div style="display:flex;gap:8px;justify-content:flex-end"><button class="mini" data-newrun="cancel">Abbrechen</button><button class="mini" data-newrun="go" style="border-color:var(--red)">Ja, neuen Run starten</button></div></div></div>
 <div class="modal" id="rulesdlg" hidden><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="rulesh"><div class="dlgtop"><h2 id="rulesh">Regeln</h2><button class="mini" data-rules="close" aria-label="Schließen">✕</button></div><ol id="ruleslist"></ol></div></div>
 <main>
   <section class="alerts" id="topalert"></section>
@@ -474,10 +477,12 @@ document.addEventListener('click',ev=>{const h=ev.target.closest('.box[data-col]
   const k=h.parentElement.dataset.col;COLL[k]=!COLL[k];try{localStorage.setItem('sl_coll',JSON.stringify(COLL))}catch(e){}applyColl()});
 document.addEventListener('keydown',ev=>{const h=ev.target.closest&&ev.target.closest('.box[data-col]>h2');if(h&&(ev.key==='Enter'||ev.key===' ')&&ev.target===h){ev.preventDefault();h.click()}});
 applyColl();
-document.addEventListener('keydown',e=>{if(e.key==='Escape')$('rulesdlg').hidden=true});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('rulesdlg').hidden=true;$('newrundlg').hidden=true}});
 document.addEventListener('click',ev=>{
   const br=ev.target.closest('tr[data-brow]');
   if(br){const k=+br.dataset.brow;bankOpen.row=bankOpen.row===k?null:k;render();return}
+  const nr=ev.target.closest('[data-newrun]');
+  if(nr||ev.target.id==='newrundlg'){const a=nr&&nr.dataset.newrun;$('newrundlg').hidden=a!=='ask';if(a==='go')runPost('/api/run_new',{});return}
   const rb=ev.target.closest('[data-rules]');
   if(rb||ev.target.id==='rulesdlg'){$('rulesdlg').hidden=!(rb&&rb.dataset.rules==='open');return}
   const t=ev.target.closest('button');if(!t)return;
@@ -509,6 +514,9 @@ function fmtT(t){if(!t)return'–';const d=new Date(t*1000);return d.toLocaleDat
 function runLine(r){return `${esc(r.solo?'Nuzlocke':'Soul Link')} · ${esc(r.game)} · ${esc(r.players.join(' & ')||'noch kein Spieler')} · ${r.paare} ${r.solo?'gefangen':'Paare'} · ${r.tote} Tote${r.gameover?' · Game Over':''}`}
 function renderRuns(){
   const R=RUNS;let h='';
+  const rc=$('runchip');if(R.current&&R.current.nr){rc.textContent='Run '+R.current.nr;rc.hidden=false}else rc.hidden=true;
+  $('newrunbtn').hidden=!R.manage;
+  $('newruntxt').textContent=R.current?`Run ${R.current.nr||''} wird archiviert und kann unter „Run“ jederzeit zurückgeholt werden. Der neue Run bekommt die nächste Nummer.`:'';
   if(R.current)h+=`<div><b>Aktuell: Run ${R.current.nr||'?'}</b> · ${runLine(R.current)}<div class="sub">angelegt ${fmtT(R.current.created)}</div></div>`;
   if(!R.manage){h+='<span class="sub">Den Run wechseln kann nur der Host – auf seinem PC über diese Seite oder das Startfenster.</span>'}
   else{

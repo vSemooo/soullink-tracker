@@ -201,6 +201,8 @@ class GameWatcher(threading.Thread):
                     tracker.tick()
                     if time.time() - last_status > 2:
                         last_status = time.time()
+                        if hasattr(mem, "still_same") and not mem.still_same():
+                            raise IOError("anderes Spiel oder neue ROM geladen")
                         loc = reader.location() or {}
                         b = tracker.battle
                         battle = None

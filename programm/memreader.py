@@ -180,6 +180,14 @@ class NDSMemory:
         self.base = None
         return False
 
+    def still_same(self):
+        """Läuft im Emulator noch dasselbe Spiel? (Kopfzeile der ROM im Arbeitsspeicher)"""
+        want = next((sig for sig, g in SIGNATURES.items() if g == self.game), None)
+        try:
+            return want is not None and self.read(0x023FFE00, 16) == want
+        except Exception:
+            return False
+
     def read(self, addr, size):
         off = (addr - 0x02000000) & (RAM_SIZE - 1)
         data = self.proc.read(self.base + off, size)
