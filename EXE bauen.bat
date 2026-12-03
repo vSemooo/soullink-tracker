@@ -5,7 +5,7 @@ set PY=python
 where %PY% >nul 2>nul || set PY=py
 echo === Baue SoulLink-Tracker.exe (nur einmal noetig - Updates kommen danach automatisch) ===
 %PY% -m pip install --upgrade pyinstaller ndspy
-%PY% -m PyInstaller --noconfirm --onefile --name SoulLink-Tracker --paths programm --add-data "programm\ui.html;." --add-data "programm\setup.html;." --add-data "programm\gamedata_platin_de.json;." --add-data "programm\gamedata_b2_de.json;." start.py
+%PY% -m PyInstaller --noconfirm --onefile --name SoulLink-Tracker --icon SoulLink.ico --paths programm --add-data "programm\ui.html;." --add-data "programm\setup.html;." --add-data "programm\gamedata_platin_de.json;." --add-data "programm\gamedata_b2_de.json;." start.py
 if exist "dist\SoulLink-Tracker.exe" (
   copy /y "dist\SoulLink-Tracker.exe" "SoulLink-Tracker.exe" >nul
   echo.
