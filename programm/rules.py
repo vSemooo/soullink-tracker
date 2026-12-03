@@ -273,6 +273,8 @@ class Run:
             return {}
 
         if k == "status":
+            if "battle" in ev and not ev.get("battle") and p.get("enc_now") and time.time() - p["enc_now"]["t"] > 15:
+                p["enc_now"] = None      # Kampf längst vorbei (z. B. Tracker neu gestartet)
             if ev.get("badges") is not None:
                 p["badges"] = ev["badges"]
             if ev.get("caps"):
@@ -326,26 +328,51 @@ class Run:
             cur = a.get(slot)
             if cur and cur.get("pid") == mon["pid"]:
                 return {}       # Fortsetzung derselben Begegnung
+            nm1 = self.species_name(mon["species"])
+
+            def verdict(kind, text, tip=""):
+                p["enc_now"] = {"kind": kind, "area": a["name"], "species": mon["species"], "name": nm1,
+                                "level": mon.get("level"), "text": text, "tip": tip, "t": time.time()}
             if st["shiny"] and mon.get("shiny"):
                 a["extra"].append({"slot": slot, **self.make_enc(mon, "laufend", note="Shiny")})
                 self.log(slot, f"✨ Shiny! {names} in {a['name']} – zählt nicht als Gebiets-Begegnung.")
+                verdict("shiny", "Shiny – darf gefangen werden", "Zählt nicht als Begegnung in diesem Gebiet.")
                 return {}
             if cur and st["first_only"]:
                 a["extra"].append({"slot": slot, **self.make_enc(mon, "laufend", note="weitere Begegnung")})
                 self.log(slot, f"{names} in {a['name']} – Gebiet schon verbraucht, zählt nicht.")
+                verdict("nein", "Nicht fangen – Gebiet schon verbraucht",
+                        f"Hier zählte schon {cur['name']}. Fliehen oder besiegen.")
                 return {}
             fam = self.g["family"]
             special = ev.get("static") or ev.get("roamer")
             if st["dupes"] and not special and self.fam_of(mon) in self.owned_families(slot):
                 a["extra"].append({"slot": slot, **self.make_enc(mon, "laufend", note="Dupe")})
                 self.log(slot, f"{names} in {a['name']} ist ein Dupe (Linie schon gefangen) – nächste Begegnung zählt.")
+                verdict("dupe", "Dupe – nicht fangen", "Diese Entwicklungslinie habt ihr schon. Fliehen – die nächste "
+                                                       "Begegnung in diesem Gebiet zählt.")
                 return {}
             a[slot] = self.make_enc(mon, "laufend")
             self.log(slot, f"Erste Begegnung in {a['name']}: {names}.")
+            o = None if self.s.get("solo") else a.get(self.other(slot))
+            on = self.s["players"].get(self.other(slot), {}).get("name", "Partner")
+            if o and o.get("result") in FINAL_FAIL and o.get("result") != "verloren":
+                verdict("sinnlos", "Erste Begegnung – aber das Paar ist schon gesperrt",
+                        f"{on} hat hier verpasst ({o['name']}, {o['result'].replace('_', ' ')}). Fangen geht, "
+                        f"benutzen nicht.")
+            elif o and o.get("dead"):
+                verdict("sinnlos", "Erste Begegnung – aber der Partner ist schon tot",
+                        f"{on}s {o['name']} aus diesem Gebiet ist gestorben. Fangen geht, benutzen nicht.")
+            elif o and o.get("result") == "gefangen":
+                verdict("ja", "Fangen! Erste Begegnung", f"Wird mit {on}s {o['name']} verbunden.")
+            else:
+                verdict("ja", "Fangen! Erste Begegnung",
+                        "" if self.s.get("solo") else f"{on} braucht hier auch noch seine Begegnung.")
             return {}
 
         if k == "begegnung_ende":
             p["battle"] = None
+            p["enc_now"] = None
             res = ev.get("result")
             mons = ev.get("mons") or []
             if not mons:

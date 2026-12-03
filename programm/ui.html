@@ -134,6 +134,10 @@ table.stats tr.up td{color:var(--red)}table.stats tr.dn td{color:#4f8ff7}
 .deaths{font-size:13px;font-weight:500;padding:2px 9px;border-radius:99px;background:color-mix(in srgb,var(--dead) 22%,transparent);color:var(--ink)}
 .viol{display:grid;gap:3px;background:color-mix(in srgb,var(--red) 13%,var(--panel));border:1px solid color-mix(in srgb,var(--red) 45%,transparent);border-radius:10px;padding:7px 10px;font-size:13px}
 .viol b{color:var(--red)}.viol .vtip{color:var(--mute);font-style:normal;font-size:12px}
+.enc{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:12px;margin-bottom:8px;border:2px solid var(--ec);background:color-mix(in srgb,var(--ec) 16%,var(--panel))}
+.enc .big{font-size:22px;line-height:1}.enc img{width:48px;height:48px;image-rendering:pixelated;margin:-8px 0}
+.enc .et{font-size:17px;font-weight:700;color:var(--ec)}.enc .es{font-size:13px;color:var(--mute)}
+.enc .who{margin-left:auto;font-size:13px;color:var(--mute);text-align:right}
 .capl{font-size:14px}.capl span{color:var(--mute);font-size:13px}.capover{color:var(--red);font-weight:700}
 .evo{font-size:13px;display:grid;gap:2px}.evo b{font-weight:500}.evo .soon{color:var(--ok);font-weight:500}
 .kv{font-size:13px;color:var(--mute)}.kv b{color:var(--ink);font-weight:500}
@@ -246,7 +250,7 @@ function renderDuo(){
     const fill='<div class="mon empty"></div>'.repeat(Math.max(0,6-(p.team||[]).length));
     const vio=(p.violations||[]);
     const vh=vio.length?`<div class="viol" role="status"><b>⚠ ${vio.length===1?'Regelverstoß':vio.length+' Regelverstöße'}</b>${vio.map(v=>typeof v==='string'?`<span>${esc(v)}</span>`:`<span>${esc(v.t)}${v.tip?`<br><em class="vtip">→ ${esc(v.tip)}</em>`:''}</span>`).join('')}</div>`:'';
-    return `<div class="pcard"><div class="pname"><span class="dot${on?' on':''}"></span>${esc(p.name)}<span class="deaths" title="Pokémon, die bei ${esc(p.name)} gestorben sind (ohne Seelenband-Tode)">💀 ${p.deaths||0}</span></div>${vh}
+    return `<div class="pcard">${encBanner(p)}<div class="pname"><span class="dot${on?' on':''}"></span>${esc(p.name)}<span class="deaths" title="Pokémon, die bei ${esc(p.name)} gestorben sind (ohne Seelenband-Tode)">💀 ${p.deaths||0}</span></div>${vh}
       <div class="sub">${on?'online':'offline'} · ${esc(locName(p.label))} · zuletzt ${ago(p.seen)}</div>${p.challenge===false?`<div class="capl">⏳ Challenge startet mit der ersten wilden Begegnung <button class="mini" data-startch="${k}">Jetzt starten</button></div>`:''}${b}<div class="team">${team}${fill}</div></div>`;
   });
   $('duo').innerHTML=S.solo?html[0]:html[0]+'<div class="cable"><i></i></div>'+html[1];
@@ -255,6 +259,11 @@ function renderDuo(){
 
 const BADGES={platin:[['Kohleorden','Veit','#b6a136'],['Waldorden','Silvana','#7ac74c'],['Reliktorden','Lamina','#8c6fc0'],['Bergorden','Hilda','#d0493f'],['Fennorden','Marinus','#6390f0'],['Minenorden','Adam','#b7b7ce'],['Firnorden','Frida','#96d9d6'],['Lichtorden','Volkner','#f7d02c']],
  b2:[['Grundorden','Cheren','#c9c8a0'],['Giftorden','Mica','#b55ab3'],['Käferorden','Artie','#a6b91a'],['Voltorden','Kamilla','#f7d02c'],['Orden','Turner','#e2bf65'],['Jetorden','Géraldine','#a98ff3'],['Legendenorden','Lysander','#7d55f5'],['Wellenorden','Benson','#6390f0']]};
+const ENC_STYLE={ja:['#30a46c','✅'],shiny:['#e8c547','✨']};
+function encBanner(p){const e=p&&p.enc_now;if(!e||!ENC_STYLE[e.kind])return '';
+  const [c,ic]=ENC_STYLE[e.kind];
+  return `<div class="enc" style="--ec:${c}" role="status"><span class="big">${ic}</span>${img(e.species)}<div><div class="et">${esc(e.text)}</div>
+    <div class="es">Wildes ${esc(e.name)} Lv. ${esc(e.level)} · ${esc(e.area)}${e.tip?' – '+esc(e.tip):''}</div></div></div>`}
 function renderBadges(){
   const ps=Object.values(S.players).filter(p=>p.cap);const bar=$('badgebar');
   if(!ps.length){bar.hidden=true;return}
