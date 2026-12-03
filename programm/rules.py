@@ -140,6 +140,45 @@ class Run:
                 self.s["prompts"].remove(pr)
                 self.add_egg(slot, {**pr.get("mon", {}), **eggs[pr["pid"]]})
 
+    def unassigned_match(self, slot, mon):
+        """Ein Pokémon derselben Entwicklungslinie aus Team/Box, das noch keinem Gebiet gehört."""
+        p = self.s["players"].get(slot, {})
+        fam = self.fam_of(mon)
+        for m in (p.get("team") or []) + (p.get("box") or []):
+            if m.get("is_egg") or not m.get("species"):
+                continue
+            if self.find_pid(m["pid"])[0] is None and self.fam_of(m) == fam:
+                return m
+        return None
+
+    def link_manual(self, slot, mons):
+        """Nachgetragene Begegnungen mit dem echten Pokémon verbinden (sonst: 'keinem Gebiet zugeordnet'
+        bzw. der echte Fang landet als 'weitere Begegnung')."""
+        for a in self.s["areas"].values():
+            e = a.get(slot)
+            if not e or not e.get("manual") or e.get("linked") or e.get("result") != "gefangen":
+                continue
+            fam = self.fam_of(e)
+            # a) der echte Fang steht schon als 'weitere Begegnung' im selben Gebiet -> der zählt
+            for x in list(a["extra"]):
+                if x.get("slot") == slot and x.get("note") == "weitere Begegnung" and x.get("result") == "gefangen" \
+                        and self.fam_of(x) == fam:
+                    a["extra"].remove(x)
+                    real = {k: v for k, v in x.items() if k not in ("slot", "note")}
+                    real.update(dead=e["dead"], dead_cause=e["dead_cause"])
+                    a[slot] = real
+                    self.log(slot, f"{a['name']}: nachgetragener Eintrag mit dem echten Fang {real['name']} verbunden.")
+                    break
+            else:
+                # b) passendes Pokémon im Team/in der Box, das noch keinem Gebiet gehört
+                for m in mons:
+                    if m.get("is_egg") or self.find_pid(m["pid"])[0] is not None or self.fam_of(m) != fam:
+                        continue
+                    e["pid"], e["linked"] = m["pid"], True
+                    self.log(slot, f"{a['name']}: nachgetragenes {e['name']} mit {self.species_name(m['species'])} "
+                                   f"aus Team/Box verbunden.")
+                    break
+
     def fix_caught(self, slot, mons):
         """Als Flucht/besiegt eingetragen, ist aber im Team/in der Box -> war ein Fang."""
         for m in mons:
@@ -255,6 +294,7 @@ class Run:
             if ev.get("otid") is not None:
                 p["otid"] = ev["otid"]
             self.fix_caught(slot, [m for m in ev["mons"] if not m.get("is_egg")])
+            self.link_manual(slot, ev["mons"] + (p.get("box") or []))
             self.resolve_egg_prompts(slot, ev["mons"])
             self._check_starter(slot, ev["mons"])
             self._sync_levels(slot, ev["mons"])
@@ -371,6 +411,7 @@ class Run:
 
         if k == "box":
             self.fix_caught(slot, ev["mons"])
+            self.link_manual(slot, ev["mons"] + (p.get("team") or []))
             self.resolve_egg_prompts(slot, ev["mons"])
             p["box"] = ev["mons"]
             self._sync_levels(slot, ev["mons"])
@@ -570,7 +611,11 @@ class Run:
             mon = {"species": int(act["species"]), "level": act.get("level"), "pid": -int(time.time() * 1000) % 10**9}
             if slot not in ("p1", "p2"):
                 return {"error": "Spieler fehlt"}
-            ar[slot] = self.make_enc(mon, act.get("result", "gefangen"), manual=True)
+            res = act.get("result", "gefangen")
+            real = self.unassigned_match(slot, mon) if res == "gefangen" else None
+            if real:
+                mon = dict(real, species=mon["species"])
+            ar[slot] = self.make_enc(mon, res, manual=True, linked=bool(real))
             self.log(slot, f"Manuell eingetragen: {ar[slot]['name']} in {ar['name']}.")
         elif t == "rename" and slot in self.s["players"]:
             self.s["players"][slot]["name"] = act["name"][:24]
@@ -705,9 +750,10 @@ def view(run):
                     warnings.append(f"Level-Cap: {p['name']}s {nm(m)} ist Lv. {m['level']} – Cap für die {nxt}: "
                                     f"Lv. {cap}.")
     banned = {}
+    counted = {e["pid"] for a in s["areas"].values() for e in (a.get("p1"), a.get("p2")) if e}
     for a in s["areas"].values():
         for x in a.get("extra", []):
-            if x.get("note") in ("weitere Begegnung", "Dupe") and x.get("result") == "gefangen":
+            if x.get("note") in ("weitere Begegnung", "Dupe") and x.get("result") == "gefangen" and x["pid"] not in counted:
                 banned[x["pid"]] = (x, a["name"])
     for slot, p in s["players"].items():
         for m in p.get("team", []):
