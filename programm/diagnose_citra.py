@@ -320,6 +320,31 @@ def part_process(rpc):
         log("  keine gefunden")
 
 
+def part_hp(rpc, hp_text, species):
+    """Live-KP im Kampf suchen: alle Stellen mit (KP, max. KP) und der Art in der Nähe."""
+    log(f"== Teil 5: Kampf-KP suchen ({hp_text}) ==")
+    try:
+        hp, mx = (int(x) for x in hp_text.replace(" ", "").split("/"))
+    except ValueError:
+        log("  Eingabe nicht lesbar"); return
+    mem = bytearray()
+    for base in range(0x08000000, 0x09000000, 0x10000):
+        buf = rpc.read(base, 0x10000)
+        mem += buf if buf else bytes(0x10000)
+    mem = bytes(mem)
+    sp = {struct.pack("<H", x) for x in species}
+    n = 0
+    for pat, name in ((struct.pack("<HH", hp, mx), "KP,max"), (struct.pack("<HH", mx, hp), "max,KP")):
+        i = mem.find(pat)
+        while i >= 0 and n < 60:
+            ctx = mem[max(0, i - 0x100):i + 0x100]
+            near = [hex(j - 0x100) for j in range(0, len(ctx) - 1, 2) if ctx[j:j + 2] in sp]
+            log(f"  {0x08000000 + i:08X} ({name}) Art in der Nähe bei {near[:6]} | {mem[i - 32:i + 32].hex()}")
+            n += 1
+            i = mem.find(pat, i + 1)
+    log(f"  {n} Stellen")
+
+
 def main():
     log(f"Diagnose Citra · {time.strftime('%Y-%m-%d %H:%M:%S')} · Python {sys.version.split()[0]} · {sys.platform}")
     mode = (sys.argv[1] if len(sys.argv) > 1 else "").strip()
@@ -328,6 +353,9 @@ def main():
               "  3 = in einer Horde\n  4 = in einem Trainerkampf")
         mode = input("Zahl eingeben und Enter: ").strip()
     log(f"Situation: {mode or '?'}")
+    hp_text = ""
+    if mode in ("2", "3", "4") and sys.stdin and sys.stdin.isatty():
+        hp_text = input("KP deines Pokémon im Kampf, z. B. 7/16 (leer = überspringen): ").strip()
     rpc = None
     try:
         rpc = part_rpc()
@@ -340,6 +368,13 @@ def main():
             part_process(rpc)
     except Exception as e:
         log(f"  Fehler Teil 3/4: {e!r}")
+    if hp_text and rpc:
+        try:
+            raw = rpc.read(0x08CE1CE8, 6 * 0x1E4)
+            spc = [m["species"] for m in (pkm6.decode(raw[i * 0x1E4:i * 0x1E4 + 232], party=False) for i in range(6)) if m]
+            part_hp(rpc, hp_text, spc)
+        except Exception as e:
+            log(f"  Fehler Teil 5: {e!r}")
     path = os.path.join(OUT_DIR, "diagnose_citra.txt")
     with open(path, "a", encoding="utf-8") as f:
         f.write("\n".join(LOG) + "\n\n")
