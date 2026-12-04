@@ -246,7 +246,7 @@ class GameWatcher(threading.Thread):
                 self.set_game(game)
                 tracker = EventTracker(reader, lambda e: self.send(self.enrich(e)))
                 if CONSOLE_OF_GAME.get(self.game) == "3ds":
-                    tracker.BOX_INTERVAL = 1.0      # Boxen jede Sekunde (RPC v2 liest alle 31 Boxen in ~20 ms, Änderungen gecacht)
+                    tracker.BOX_INTERVAL = 8.0      # 31 Boxen über die Skript-Schnittstelle sind teuer; Fänge kommen anders
                     tracker.END_DELAY = 0.6         # Kampfende ist eindeutig (Kampfblock weg), Fang über die Fang-Kopie
                 self.status = "verbunden – " + GAMEDATAS[self.game]["title"]
                 self.log("Spiel gefunden – Tracker läuft.")
