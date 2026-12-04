@@ -516,6 +516,7 @@ class EventTracker:
                     self.emit({"kind": "niederlage", "map": b.get("map"), "trainer": not b.get("wild", True)})
             if res is not None and b.get("announced") and b.get("wild"):
                 self.emit({"kind": "begegnung_ende", "map": b["map"], "label": b["label"],
+                           "met": next((x["met"] for x in b.get("enemy_full") or [] if x.get("met")), None),
                            "mons": b["enemy"], "result": res, "static": b.get("static", False),
                            "roamer": b.get("roamer", False), "roamer_slot": b.get("roamer_slot")})
                 if res == "gefangen":

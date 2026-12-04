@@ -474,6 +474,17 @@ class Run:
                     return {}
                 if res == "gefangen":
                     self.log(slot, f"{e['name']} in {a['name']} gefangen! 🎉")
+                    met = ev.get("met")
+                    if met and self.is_enc_loc(met) and self.canon(met) != a["label"]:
+                        b = self.area(met)
+                        if b.get(slot) is None:
+                            a[slot] = None
+                            b[slot] = e
+                            self.log(slot, f"{e['name']}: laut Fangort in {b['name']} gefangen, nicht in {a['name']} – "
+                                           f"verschoben.")
+                            if not a.get("p1") and not a.get("p2") and not a.get("extra"):
+                                self.s["areas"].pop(str(a["label"]), None)
+                            a = b
                 else:
                     self.log(slot, f"{e['name']} in {a['name']}: {res.replace('_', ' ')} – Gebiet verloren.")
                 self._partner_effects(a)
