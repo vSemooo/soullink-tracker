@@ -40,19 +40,56 @@ class CitraRPC:
         self.s.settimeout(0.5)
         self.last_bad = ""
 
-    def _read32(self, addr, n):
+    def _req(self, typ, a1, a2):
+        """Anfrage mit zwei u32-Argumenten; gibt (Typ, Daten) der Antwort zurück."""
         rid = random.getrandbits(32)
-        req = struct.pack("<IIIIII", 1, rid, 1, 8, addr, n)
-        self.s.sendto(req, ("127.0.0.1", PORT))
+        self.s.sendto(struct.pack("<IIIIII", 1, rid, typ, 8, a1, a2), ("127.0.0.1", PORT))
         while True:
-            data = self.s.recv(64)
-            ver, rid2, typ, size = struct.unpack_from("<IIII", data, 0)
+            data = self.s.recv(2048)
+            ver, rid2, typ2, size = struct.unpack_from("<IIII", data, 0)
             if rid2 == rid:
                 break
-        if ver != 1 or typ != 1 or size != len(data) - 16:
+        if ver != 1 or typ2 != typ or size != len(data) - 16:
             self.last_bad = data[:48].hex()
             return None
         return data[16:]
+
+    def _read32(self, addr, n):
+        return self._req(1, addr, n)
+
+    def select_game(self):
+        """Azahar: Spiel-Prozess für Speicherzugriffe auswählen (bei Citra unnötig, Fehler werden ignoriert)."""
+        info = []
+        try:
+            cur = self._req(4, 0, 0)
+            info.append(f"ausgewählter Prozess vorher: {struct.unpack('<I', cur)[0]:#x}" if cur and len(cur) == 4
+                        else "Prozessauswahl nicht unterstützt (alte Citra-Version?)")
+            lst = self._req(3, 0, 16)
+        except (socket.timeout, OSError) as e:
+            info.append(f"Prozessliste: keine Antwort ({e.__class__.__name__})")
+            return info
+        if not lst or len(lst) < 4:
+            info.append("Prozessliste: leer/nicht unterstützt")
+            return info
+        cnt = struct.unpack_from("<I", lst)[0]
+        info.append(f"Prozessliste: {cnt} Einträge, Rohdaten {lst[:160].hex()}")
+        if not cnt:
+            return info
+        esz = (len(lst) - 4) // cnt
+        procs = []
+        for i in range(cnt):
+            e = lst[4 + i * esz:4 + (i + 1) * esz]
+            pid = struct.unpack_from("<I", e)[0]
+            tid = struct.unpack_from("<Q", e, 8)[0] if esz >= 16 else 0
+            name = bytes(c for c in e[16:] if 32 <= c < 127).decode() if esz > 16 else ""
+            procs.append((pid, tid, name))
+            info.append(f"  Prozess {pid}: Titel {tid:016X} „{name}“")
+        # Spiele haben Titel-IDs 00040000xxxxxxxx; sonst den mit der höchsten PID nehmen
+        games = [p for p in procs if (p[1] >> 32) == 0x00040000] or [max(procs)]
+        pid = games[0][0]
+        self._req(4, 1, pid)
+        info.append(f"  ausgewählt: Prozess {pid}")
+        return info
 
     def read(self, addr, n):
         out = bytearray()
@@ -85,6 +122,11 @@ def show_mon(prefix, m):
 def part_rpc():
     log("== Teil 1: Citra-Skript-Schnittstelle ==")
     rpc = CitraRPC()
+    try:
+        for line in rpc.select_game():
+            log("  " + line)
+    except Exception as e:
+        log(f"  Prozessauswahl fehlgeschlagen: {e!r}")
     try:
         code = rpc.read(0x00100000, 4)
     except (socket.timeout, OSError) as e:
