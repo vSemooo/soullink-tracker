@@ -30,6 +30,7 @@ ZONE_FALLBACK = 0x081828EC
 BADGE_ADDR = 0x08C6A6A0      # Orden-Bits (Geld steht 4 Bytes davor)
 SAVE_BASE = BADGE_ADDR - 0x420C   # Spielstand im RAM (Misc-Block 0x4200: Geld +8, Orden +C)
 BAG_ITEMS = SAVE_BASE + 0x400     # Beutel-Tasche „Items“ (400 Einträge à Item-ID u16 + Anzahl u16)
+BATTLE_LOC = (0x08803BEA, 0x08803DEA)   # Kampf-Ort (Orts-ID, u16) – zwei Kopien in den Kampf-Einstellungen
 BALL_IDS = set(range(1, 17)) | set(range(492, 501)) | {576}
 
 BATTLE_TYPE_TRAINER = 1 << 0
@@ -178,6 +179,22 @@ class XYReader:
             self.party()
         return self._otid or None
 
+    def battle_location(self):
+        """Orts-ID des laufenden wilden Kampfes (wie der spätere Fangort) oder None."""
+        try:
+            a, b = (struct.unpack("<H", self.read(x, 2))[0] for x in BATTLE_LOC)
+        except OSError:
+            return None
+        if a != b or not a or a not in self._valid_locs():
+            return None
+        return a
+
+    def _valid_locs(self):
+        v = getattr(self, "_vl", None)
+        if v is None:
+            v = self._vl = {x for x in self.map_label if isinstance(x, int) and x > 0}
+        return v
+
     def has_balls(self):
         """Hat der Spieler Pokébälle im Beutel? None = nicht lesbar. Vor dem Fang-Tutorial: False."""
         try:
@@ -289,7 +306,12 @@ class XYReader:
             typ |= BATTLE_HORDE
         loc = self.location() or {}
         z = loc.get("map")
-        return {"type": typ, "map": z, "label": self.label_for_zone(z), "player": player or None, "enemy": enemy or None,
+        label = self.label_for_zone(z)
+        if wild:
+            bl = self.battle_location()
+            if bl is not None:
+                label = bl          # Ort aus dem Kampf selbst – stimmt auch, wenn die Feld-Zone noch hinterherhängt
+        return {"type": typ, "map": z, "label": label, "player": player or None, "enemy": enemy or None,
                 "enemy2": None, "result": 0, "status": 0, "horde": horde}
 
     # Live-KP im Kampf: eigene Kampf-Struktur (unverschlüsselt) mit Zeiger auf die Pokémon-Kopie:
