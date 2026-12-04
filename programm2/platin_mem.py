@@ -463,7 +463,8 @@ class EventTracker:
                     self.emit({"kind": "begegnung_start", "map": b["map"], "label": b["label"],
                                "mons": b["enemy"], "safari": bool(info["type"] & BATTLE_TYPE_SAFARI),
                                "roamer": b["roamer"], "roamer_slot": b["roamer_slot"], "static": static,
-                               "honey": bool(st & STATUS_HONEY_TREE)})
+                               "honey": bool(st & STATUS_HONEY_TREE),
+                               "balls": r.has_balls() if hasattr(r, "has_balls") else None})
             if info["result"] in RESULTS:
                 b["result"] = info["result"]
             if info["enemy"]:

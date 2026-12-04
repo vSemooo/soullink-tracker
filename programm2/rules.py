@@ -390,6 +390,15 @@ class Run:
                             self.apply(name, {"kind": "ko", "mon": m})
             return {}
 
+        if k == "begegnung_start" and not p.get("started") and ev.get("balls") is False and ev.get("mons"):
+            # X/Y: noch keine Pokébälle = Fang-Tutorial noch nicht gemacht -> Kampf zählt nicht
+            p["battle"] = {"label": ev.get("label"), "mons": ev.get("mons"), "t": time.time()}
+            if not p.get("pre_tut_logged"):
+                p["pre_tut_logged"] = True
+                self.log(slot, f"{p['name']}: wilder Kampf vor dem Fang-Tutorial – zählt nicht. Die Challenge "
+                               f"beginnt mit der ersten wilden Begegnung nach dem Tutorial.")
+            return {}
+
         if k in ("begegnung_start", "begegnung_ende"):
             ev = dict(ev)
             if ev.get("label") is None and ev.get("map") is None:

@@ -28,6 +28,9 @@ ZONE_PTRS = (0x006D331C, 0x006D3A64, 0x00749900)
 ZONE_OFF = 0x1C
 ZONE_FALLBACK = 0x081828EC
 BADGE_ADDR = 0x08C6A6A0      # Orden-Bits (Geld steht 4 Bytes davor)
+SAVE_BASE = BADGE_ADDR - 0x420C   # Spielstand im RAM (Misc-Block 0x4200: Geld +8, Orden +C)
+BAG_ITEMS = SAVE_BASE + 0x400     # Beutel-Tasche „Items“ (400 Einträge à Item-ID u16 + Anzahl u16)
+BALL_IDS = set(range(1, 17)) | set(range(492, 501)) | {576}
 
 BATTLE_TYPE_TRAINER = 1 << 0
 BATTLE_HORDE = 1 << 12          # nur hier verwendet: Horde (zählt nach euren Regeln nicht)
@@ -174,6 +177,23 @@ class XYReader:
         if self._otid is None:
             self.party()
         return self._otid or None
+
+    def has_balls(self):
+        """Hat der Spieler Pokébälle im Beutel? None = nicht lesbar. Vor dem Fang-Tutorial: False."""
+        try:
+            raw = self.read(BAG_ITEMS, 0x640)
+        except OSError:
+            return None
+        found = False
+        for o in range(0, len(raw), 4):
+            item, cnt = struct.unpack_from("<HH", raw, o)
+            if item == 0:
+                continue
+            if item > 800 or cnt > 999:
+                return None          # sieht nicht wie der Beutel aus
+            if item in BALL_IDS and cnt:
+                found = True
+        return found
 
     def badges(self):
         """Orden = gesetzte Bits im Orden-Byte (liegt direkt hinter dem Geld im Spielstand)."""
