@@ -762,10 +762,11 @@ class Run:
                 mon = dict(real, species=mon["species"])
             ar[slot] = self.make_enc(mon, res, manual=True, linked=bool(real))
             self.log(slot, f"Manuell eingetragen: {ar[slot]['name']} in {ar['name']}.")
-        elif t == "badges" and slot in self.s["players"]:
+        elif t == "badges" and (slot in self.s["players"] or slot == "all"):
             n = max(0, min(8, int(act.get("n", 0))))
-            self.s["players"][slot]["badges"] = n
-            self.log(slot, f"{self.s['players'][slot]['name']}: {n} Orden eingetragen.")
+            for k in (list(self.s["players"]) if slot == "all" else [slot]):
+                self.s["players"][k]["badges"] = n
+            self.log(None if slot == "all" else slot, f"{n} Orden eingetragen.")
         elif t == "here" and slot in self.s["players"]:
             lab = act.get("label")
             pl = self.s["players"][slot]

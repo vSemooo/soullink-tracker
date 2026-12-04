@@ -66,6 +66,9 @@ h2.sec:first-child{margin-top:0}
 .badges span.h{border-color:var(--gold)}
 .badges button.bd{width:14px;height:14px;border-radius:50%;border:2px solid #3a4260;background:none;padding:0;cursor:pointer}
 .badges button.bd:hover{border-color:var(--gold)}.badges button.bd.g{background:var(--gold);border-color:var(--gold)}
+.badges button.bd.h,.badges span.h{background:linear-gradient(90deg,var(--gold) 50%,transparent 50%);border-color:var(--gold)}
+.duobar{display:flex;align-items:center;gap:18px;margin-bottom:14px;font-size:12px;color:var(--mute)}.duobar b{color:#fff;font-size:15px}
+.duobar .badges span,.duobar .badges button.bd{width:18px;height:18px}
 .vlist{margin-top:10px;display:grid;gap:4px;font-size:12px;background:#24131a;border:1px solid #5a2230;border-radius:9px;padding:8px 10px}
 .vlist em{color:var(--mute);font-style:normal}
 .chal{margin-top:8px;font-size:12px;color:var(--warn);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -283,10 +286,20 @@ function playerCard(k){const p=S.players[k];
   const role=S.solo?'':k==='p1'?'Host':'Partner';
   return `<div class="pl"><h3><span class="dot ${online(p)?'on':''}"></span>${esc(p.name)} <small>${role}</small>
     ${v.length?`<button class="tag warn" data-vio="${k}">⚠ ${v.length===1?esc(v[0].t||v[0]):v.length+' Regelverstöße'}</button>`:`<span class="tag ok">Alles regelkonform</span>`}</h3>
-    <div class="stats">${badges}${cap?`<span>Level-Cap <b>${esc(cap.cap)}</b></span>`:''}<span title="Gestorben bei ${esc(p.name)} (ohne Seelenband-Tode)">Tode <b>${p.deaths||0}</b></span></div>
+    <div class="stats">${S.solo?badges:''}${cap&&S.solo?`<span>Level-Cap <b>${esc(cap.cap)}</b></span>`:''}<span title="Gestorben bei ${esc(p.name)} (ohne Seelenband-Tode)">Tode <b>${p.deaths||0}</b></span></div>
     ${v.length>1||openVio===k?`<div class="vlist">${v.map(x=>`<div><b>${esc(x.t||x)}</b>${x.tip?` <em>→ ${esc(x.tip)}</em>`:''}</div>`).join('')}</div>`:''}
     ${p.challenge===false?`<div class="chal">⏳ Challenge startet mit der ersten wilden Begegnung <button class="btn" data-startch="${k}">Jetzt starten</button></div>`:''}</div>`}
 let openVio=null;
+function duoBar(){
+  // Soul Link: Orden und Level-Cap einmal über beiden Spielern (Cap = der kleinere, halb = nur einer hat ihn)
+  const ps=['p1','p2'].map(k=>S.players[k]).filter(p=>p&&p.cap);if(!ps.length)return '';
+  const lo=Math.min(...ps.map(p=>p.cap.badges)),hi=Math.max(...ps.map(p=>p.cap.badges));
+  const cp=ps.reduce((a,p)=>p.cap.cap<a.cap.cap?p:a);const manual=['x','y'].includes(G.game);
+  const who=ps.filter(p=>p.cap.badges===hi).map(p=>p.name).join(' & ');
+  const dots=Array.from({length:8},(_,i)=>{const cls=i<lo?'g':i<hi?'h':'';
+    const tip=i<lo?`${i+1}. Orden – beide`:i<hi?`${i+1}. Orden – bisher nur ${who}`:`${i+1}. Orden`;
+    return manual?`<button class="bd ${cls}" data-badge="all|${i+1===lo&&lo===hi?i:i+1}" title="${esc(tip)} (klicken zum Eintragen)"></button>`:`<span class="${cls}" title="${esc(tip)}"></span>`}).join('');
+  return `<div class="pl duobar"><div class="badges${manual?' man':''}">${dots}</div><span>Level-Cap <b>${esc(cp.cap.cap)}</b></span><span class="sub">${esc(lo<8?'nächster Kampf: '+(lo+1)+'. Arena':cp.cap.next)}</span></div>`}
 function monSide(k,m,right,extraTag){if(!m)return `<div class="mon${right?' r':''}"><div class="info ghost">${extraTag||'–'}</div></div>`;
   if(m.is_egg)return `<div class="mon${right?' r':''}"><div class="pic" style="font-size:28px">🥚</div><div class="info"><div class="n">Ei</div><div class="l">ungeschlüpft</div></div></div>`;
   const where=inTeam(k,m.pid)?'':inBox(k,m.pid)?'box':'';
@@ -310,7 +323,7 @@ function teamRows(){
   return rows}
 function renderTeam(){
   const ks=SLOTS();
-  let h=alertsHtml()+`<div class="players${S.solo?' solo':''}">${ks.map(playerCard).join('')}</div>`;
+  let h=alertsHtml()+(S.solo?'':duoBar())+`<div class="players${S.solo?' solo':''}">${ks.map(playerCard).join('')}</div>`;
   const rows=teamRows();
   h+=`<h2 class="sec"><span>Team${S.solo?'':' · Seelenband-Paare'}</span><span>${rows.length} / 6</span></h2>`;
   if(!rows.length)h+=`<div class="empty">Noch kein Team erkannt. Sobald der Tracker euer Spiel gefunden hat, erscheinen die Pokémon hier – paarweise nebeneinander.</div>`;
