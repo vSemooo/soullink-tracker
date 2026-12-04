@@ -18,7 +18,7 @@ PARTY_ADDR, SLOT = 0x08CE1CE8, 0x1E4
 EXT_OFF, EXT_LEN = 0x158, 28
 BOX_ADDR, NUM_BOXES, BOX_SLOTS = 0x08C861B8, 31, 30
 BATTLE_DEFAULT = 0x081FD458
-BATTLE_SCAN = (0x08100000, 0x08300000)
+BATTLE_SCAN = (0x081E0000, 0x08220000)      # Kampfblock lag bisher immer bei 081FD458
 ENEMY_OFF = 0x1748
 HEAP = (0x08000000, 0x09000000)
 
@@ -193,7 +193,7 @@ class XYReader:
         if self._battle_ok(BATTLE_DEFAULT):
             self._battle = BATTLE_DEFAULT
             return True
-        if now - self._battle_scan > 8.0:         # teure Suche (2 MB) nur selten – der Kampf liegt fast immer an BATTLE_DEFAULT
+        if now - self._battle_scan > 15.0:         # teure Suche (2 MB) nur selten – der Kampf liegt fast immer an BATTLE_DEFAULT
             self._battle_scan = now
             self._battle = self._scan_battle()
             if self._battle:
@@ -244,17 +244,17 @@ class XYReader:
         if player and enemy and any(e["pid"] == player[0]["pid"] for e in enemy):
             enemy = []
         if now_live := (player or []) + (enemy or []):
-            if time.time() - getattr(self, "_live_scan", 0) > 2.0 or any(m["pid"] not in self._live for m in now_live):
-                self._live_scan = time.time()
-                try:
-                    self._live.update(self.find_battle_mons(now_live))
-                except OSError:
-                    pass
+            try:
+                self.find_battle_mons(now_live)
+            except OSError:
+                pass
             for m in now_live:
                 a = self._live.get(m["pid"])
                 live = self.read_battle_mon(a, m["pid"]) if a else None
                 if live and live["maxhp"] == m["maxhp"]:
                     m["hp"] = live["hp"]
+                elif a:
+                    self._live.pop(m["pid"], None)      # Stelle stimmt nicht mehr -> beim nächsten Mal neu suchen
         otid = self._otid if self._otid is not None else (player[0]["otid"] if player else None)
         wild = bool(enemy) and all(e["otid"] == otid for e in enemy)
         horde = wild and len(enemy) >= 3
@@ -271,6 +271,18 @@ class XYReader:
     LIVE_SCAN = (0x08200000, 0x08300000)
 
     def find_battle_mons(self, mons):
+        # Gemerkte Stellen weiterverwenden; nur für fehlende Pokémon (selten) den Bereich durchsuchen
+        cached = {m["pid"]: self._live[m["pid"]] for m in mons if m["pid"] in self._live}
+        missing = [m for m in mons if m["pid"] not in cached]
+        if not missing or time.time() - getattr(self, "_live_full", 0) < 3.0:
+            return cached
+        self._live_full = time.time()
+        found = dict(cached)
+        found.update(self._scan_live(missing))
+        self._live.update(found)
+        return found
+
+    def _scan_live(self, mons):
         lo, hi = self.LIVE_SCAN
         mem = self.read(lo, hi - lo)
         found = {}

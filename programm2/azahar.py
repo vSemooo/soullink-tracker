@@ -18,7 +18,7 @@ class RPCError(IOError):
 
 
 class AzaharRPC:
-    def __init__(self, host="127.0.0.1", port=PORT, timeout=0.5):
+    def __init__(self, host="127.0.0.1", port=PORT, timeout=0.2):
         self.addr = (host, port)
         self.s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.s.settimeout(timeout)
@@ -27,7 +27,16 @@ class AzaharRPC:
         self.lock = threading.Lock()
 
     # ---------- Grundlagen ----------
-    def _req(self, typ, a1, a2):
+    def _req(self, typ, a1, a2, tries=4):
+        """Mit Wiederholung: UDP-Pakete gehen bei Last (Emulator beschäftigt) gelegentlich verloren."""
+        for n in range(tries):
+            try:
+                return self._req1(typ, a1, a2)
+            except socket.timeout:
+                if n == tries - 1:
+                    raise
+
+    def _req1(self, typ, a1, a2):
         rid = random.getrandbits(32)
         with self.lock:
             self.s.sendto(struct.pack("<IIIIII", self.ver, rid, typ, 8, a1, a2), self.addr)

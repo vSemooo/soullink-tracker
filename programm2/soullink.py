@@ -71,6 +71,10 @@ def is_shiny(pid, otid):
 
 
 # ======================================================================= Emulator-Seite
+class GameChanged(Exception):
+    pass
+
+
 class GameWatcher(threading.Thread):
     """Verbindet sich mit melonDS, liest Ereignisse und gibt sie an send(event) weiter."""
 
@@ -246,7 +250,9 @@ class GameWatcher(threading.Thread):
                 self.status = "verbunden – " + GAMEDATAS[self.game]["title"]
                 self.log("Spiel gefunden – Tracker läuft.")
                 last_status = 0
+                fails = 0
                 while True:
+                  try:
                     if not reader.in_battle():
                         party = reader.party()
                         if party:
@@ -259,7 +265,7 @@ class GameWatcher(threading.Thread):
                     if time.time() - last_status > 2:
                         last_status = time.time()
                         if still_same and not still_same():
-                            raise IOError("anderes Spiel oder neue ROM geladen")
+                            raise GameChanged("anderes Spiel oder neue ROM geladen")
                         loc = reader.location() or {}
                         b = tracker.battle
                         battle = None
@@ -275,7 +281,16 @@ class GameWatcher(threading.Thread):
                         self.send({"kind": "status", "map": loc.get("map"), "battle": battle, "connected": True,
                                    "game": self.game, "badges": badges, "caps": self.caps,
                                    "console": CONSOLE_OF_GAME.get(self.game)})
-                    time.sleep(0.25)
+                    fails = 0
+                  except GameChanged:
+                    raise
+                  except OSError:
+                    # einzelne Lesefehler (Emulator kurz beschäftigt) nicht gleich als Verbindungsabbruch werten –
+                    # sonst gehen laufende Kämpfe verloren
+                    fails += 1
+                    if fails >= 12:
+                        raise
+                  time.sleep(0.25)
             except Exception as e:  # Emulator geschlossen, Spiel neu gestartet …
                 self.tid = None
                 self.status = f"Verbindung verloren ({e}) – suche erneut"
