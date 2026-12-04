@@ -281,7 +281,7 @@ function playerCard(k){const p=S.players[k];
   if(!p)return `<div class="pl"><h3><span class="dot"></span>${S.solo?'Wartet auf dein Spiel':'Wartet auf Spieler '+(k==='p1'?1:2)}</h3><div class="sub" style="margin-top:8px;line-height:1.5">${k==='p1'||S.solo?'Emulator starten und Spielstand laden – der Tracker erkennt das Spiel von selbst.':'Dein Partner startet den Tracker mit „Beitreten“.'}</div></div>`;
   const v=p.violations||[];const cap=p.cap;
   const nb=cap?cap.badges:0;const other=S.players[k==='p1'?'p2':'p1'];const ob=other&&other.cap?other.cap.badges:nb;
-  const manual=['x','y'].includes(G.game);
+  const manual=['x','y'].includes(G.game)&&!(cap&&cap.auto);
   const badges=cap?`<div class="badges${manual?' man':''}" title="${manual?'Orden: zum Eintragen anklicken':nb+' Orden'}">${Array.from({length:8},(_,i)=>manual?`<button class="bd${i<nb?' g':''}" data-badge="${k}|${i+1===nb?i:i+1}" aria-label="${i+1} Orden"></button>`:`<span class="${i<nb?'g':''}"></span>`).join('')}</div>`:'';
   const role=S.solo?'':k==='p1'?'Host':'Partner';
   return `<div class="pl"><h3><span class="dot ${online(p)?'on':''}"></span>${esc(p.name)} <small>${role}</small>
@@ -294,7 +294,7 @@ function duoBar(){
   // Soul Link: Orden und Level-Cap einmal über beiden Spielern (Cap = der kleinere, halb = nur einer hat ihn)
   const ps=['p1','p2'].map(k=>S.players[k]).filter(p=>p&&p.cap);if(!ps.length)return '';
   const lo=Math.min(...ps.map(p=>p.cap.badges)),hi=Math.max(...ps.map(p=>p.cap.badges));
-  const cp=ps.reduce((a,p)=>p.cap.cap<a.cap.cap?p:a);const manual=['x','y'].includes(G.game);
+  const cp=ps.reduce((a,p)=>p.cap.cap<a.cap.cap?p:a);const manual=['x','y'].includes(G.game)&&!ps.every(p=>p.cap.auto);
   const who=ps.filter(p=>p.cap.badges===hi).map(p=>p.name).join(' & ');
   const dots=Array.from({length:8},(_,i)=>{const cls=i<lo?'g':i<hi?'h':'';
     const tip=i<lo?`${i+1}. Orden – beide`:i<hi?`${i+1}. Orden – bisher nur ${who}`:`${i+1}. Orden`;

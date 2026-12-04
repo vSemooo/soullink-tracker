@@ -353,7 +353,10 @@ class Run:
             if "battle" in ev and not ev.get("battle") and p.get("enc_now") and time.time() - p["enc_now"]["t"] > 15:
                 p["enc_now"] = None      # Kampf längst vorbei (z. B. Tracker neu gestartet)
             if ev.get("badges") is not None:
+                if p.get("badges") != ev["badges"] and p.get("badges_auto"):
+                    self.log(slot, f"{ev['badges']} Orden erkannt.")
                 p["badges"] = ev["badges"]
+                p["badges_auto"] = True
             if ev.get("caps"):
                 p["caps"] = ev["caps"]
             p["battle"] = ev.get("battle")
@@ -902,7 +905,7 @@ def view(run):
             cap, nxt = gyms[b], f"{b + 1}. Arena"
         else:
             cap, nxt = max(caps["e4"] + [0]), f"Top Vier (Champ Lv. {caps['champ']})"
-        caps_view[slot] = {"badges": b, "cap": cap, "next": nxt}
+        caps_view[slot] = {"badges": b, "cap": cap, "next": nxt, "auto": bool(p.get("badges_auto"))}
         if st.get("level_cap", True):
             for m in p.get("team", []):
                 if not m.get("is_egg") and (m.get("level") or 0) > cap:

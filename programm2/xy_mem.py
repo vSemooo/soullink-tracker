@@ -27,6 +27,7 @@ HEAP = (0x08000000, 0x09000000)
 ZONE_PTRS = (0x006D331C, 0x006D3A64, 0x00749900)
 ZONE_OFF = 0x1C
 ZONE_FALLBACK = 0x081828EC
+BADGE_ADDR = 0x08C6A6A0      # Orden-Bits (Geld steht 4 Bytes davor)
 
 BATTLE_TYPE_TRAINER = 1 << 0
 BATTLE_HORDE = 1 << 12          # nur hier verwendet: Horde (zählt nach euren Regeln nicht)
@@ -175,7 +176,12 @@ class XYReader:
         return self._otid or None
 
     def badges(self):
-        return None
+        """Orden = gesetzte Bits im Orden-Byte (liegt direkt hinter dem Geld im Spielstand)."""
+        try:
+            b = self.read(BADGE_ADDR, 1)[0]
+        except OSError:
+            return None
+        return bin(b).count("1")
 
     # ---------- Kampf ----------
     def _battle_ok(self, base):
