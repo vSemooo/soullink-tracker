@@ -58,7 +58,7 @@ def decode_slot(raw):
 class XYReader:
     game = "y"
     RESULT_INFERRED = True       # kein Ergebnis-Feld bekannt: Ausgang aus KP / neuem Pokémon ableiten
-    FIELD_DELAY = 3.0            # kurz warten (Pokédex, Spitzname); ein späterer Fang wird per fix_caught korrigiert
+    FIELD_DELAY = 1.0            # kurz warten (Pokédex, Spitzname); ein späterer Fang wird per fix_caught korrigiert
 
     def __init__(self, read, game="y", map_label=None):
         self.read = read

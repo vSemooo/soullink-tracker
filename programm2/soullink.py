@@ -247,6 +247,7 @@ class GameWatcher(threading.Thread):
                 tracker = EventTracker(reader, lambda e: self.send(self.enrich(e)))
                 if CONSOLE_OF_GAME.get(self.game) == "3ds":
                     tracker.BOX_INTERVAL = 8.0      # 31 Boxen über die Skript-Schnittstelle sind teuer; Fänge kommen anders
+                    tracker.END_DELAY = 1.5         # Kampfende ist eindeutig (Kampfblock weg), Fang über die Fang-Kopie
                 self.status = "verbunden – " + GAMEDATAS[self.game]["title"]
                 self.log("Spiel gefunden – Tracker läuft.")
                 last_status = 0
@@ -262,7 +263,9 @@ class GameWatcher(threading.Thread):
                     except Exception:
                         self.tid = None
                     tracker.tick()
-                    if time.time() - last_status > 2:
+                    bstate = tracker.battle is not None and bool(tracker.battle.get("announced"))
+                    if time.time() - last_status > 2 or bstate != getattr(self, "_bstate", None):
+                        self._bstate = bstate         # Kampfbeginn/-ende sofort melden, nicht erst nach 2 s
                         last_status = time.time()
                         if still_same and not still_same():
                             raise GameChanged("anderes Spiel oder neue ROM geladen")
