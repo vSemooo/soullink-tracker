@@ -134,6 +134,15 @@ def part_rpc():
         return None
     if code is None:
         log(f"  Antwort ungültig – {rpc.last_bad or 'leer'}")
+        for ver in (0, 1, 2, 3):
+            for typ, a1, a2 in ((1, 0x00100000, 4), (4, 0, 0), (3, 0, 8)):
+                rid = random.getrandbits(32)
+                try:
+                    rpc.s.sendto(struct.pack("<IIIIII", ver, rid, typ, 8, a1, a2), ("127.0.0.1", PORT))
+                    raw = rpc.s.recv(2048)
+                    log(f"  Probe Version {ver} Typ {typ}: {raw[:80].hex()}")
+                except (socket.timeout, OSError) as e:
+                    log(f"  Probe Version {ver} Typ {typ}: keine Antwort ({e.__class__.__name__})")
         ok = False
         for a in (0x08000000, 0x08CE1CF8, 0x14000000, 0x30000000):
             rpc.last_bad = ""
