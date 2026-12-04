@@ -296,7 +296,7 @@ class EventTracker:
     def _team_info(self, m):
         i = self._mon_info(m)
         for k in ("nature", "ability", "item", "ivs", "evs", "stats", "moves", "pp", "status", "is_egg", "friendship",
-                  "boosts", "active", "hidden_ability", "nicknamed"):
+                  "boosts", "active", "hidden_ability", "nicknamed", "exp"):
             if k in m:
                 i[k] = m[k]
         return i
@@ -434,6 +434,8 @@ class EventTracker:
                 b["enemy"] = [self._mon_info(m) for m in info["enemy"]] + \
                              [self._mon_info(m) for m in (info["enemy2"] or [])]
                 b["wild"] = not (info["type"] & (BATTLE_TYPE_TRAINER | BATTLE_TYPE_LINK | BATTLE_TYPE_CATCH_TUTORIAL))
+                if b["wild"] and b["enemy"] and {e["pid"] for e in b["enemy"]} <= self.caught_pids:
+                    b["wild"] = False       # Rest des gerade beendeten Fangs (Pokédex/Spitzname), kein neuer Kampf
                 if b["wild"]:
                     st = info.get("status", 0)
                     lvl = b["enemy"][0].get("level") if b["enemy"] else None
@@ -476,10 +478,17 @@ class EventTracker:
             self.last_enemy = {e["pid"] for e in self.battle["enemy"]}
 
         # ---- Kampfende (erst nach END_DELAY ohne Kampf-Modul; Pokédex/Spitzname laden es kurz aus) ----
-        if not fighting and self.battle is not None and now - self.no_battle_since >= self.END_DELAY:
+        quick = False
+        if (not fighting and self.battle is not None and self.battle.get("announced") and self.battle.get("wild")
+                and now - self.no_battle_since >= 0.5 and now - getattr(self, "_quick_t", 0) >= 1.0):
+            self._quick_t = now          # schneller Fang: Pokémon steht schon im Team/in der Box
+            quick = self._caught_anyway(self.battle)
+        if not fighting and self.battle is not None and (quick or now - self.no_battle_since >= self.END_DELAY):
             b = self.battle
             res = None
-            if b.get("announced") and b.get("wild"):
+            if quick:
+                res = "gefangen"
+            elif b.get("announced") and b.get("wild"):
                 res = RESULTS.get(b["result"], "unbekannt")
                 if res == "unbekannt" and b.get("enemy_hp") and all(h == 0 for h in b["enemy_hp"]):
                     res = "besiegt"

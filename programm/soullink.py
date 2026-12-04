@@ -142,6 +142,26 @@ class GameWatcher(threading.Thread):
                     m["level"] = pkm4.level_from_exp(m["exp"], b[6])
                     m["stats"] = pkm4.calc_stats(m["species"], b[:6], m["ivs"], m["evs"], m["level"], m["nature"])
                     m["maxhp"] = m["hp"] = m["stats"][0]
+        if ev.get("kind") == "team":
+            import pkm4
+            for m in ev.get("mons") or []:
+                if m.get("is_egg"):
+                    continue
+                b = self.base[m["species"]] if m["species"] < len(self.base) else None
+                if not b or m.get("exp") is None:
+                    continue
+                lv = pkm4.level_from_exp(m["exp"], b[6])
+                hp, mx = m.get("hp"), m.get("maxhp")
+                broken = (m.get("level") != lv or not mx or hp is None or hp > mx or mx > 999)
+                if broken:
+                    # Teil-Daten waren gerade unlesbar (Spiel schreibt sie neu) -> aus den sicheren Daten rechnen
+                    m["level"] = lv
+                    if m.get("ivs") and m.get("evs") and m.get("nature") is not None:
+                        m["stats"] = pkm4.calc_stats(m["species"], b[:6], m["ivs"], m["evs"], lv, m["nature"])
+                        m["maxhp"] = m["stats"][0]
+                    m["hp"] = None          # unbekannt -> keine K.O.-Auswertung aus Müllwerten
+                    m["status"] = 0
+                    m["unsure"] = True
         if ev.get("kind") in ("team", "box"):
             for m in ev.get("mons") or []:
                 sp = m.get("species", 0)
@@ -329,6 +349,7 @@ def make_handler(store, code, run_ctx=None):
                 out = {k: g[k] for k in ("game", "title", "species", "locations", "type_names", "natures",
                                          "abilities", "items", "moves")}
                 out["egg_givers"] = g.get("egg_givers") or {}
+                out["enc_locations"] = g.get("enc_locations") or []
                 self._json(out)
             else:
                 self._json({"error": "nicht gefunden"}, 404)

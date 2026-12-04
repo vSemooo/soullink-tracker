@@ -138,6 +138,8 @@ table.stats tr.up td{color:var(--red)}table.stats tr.dn td{color:#4f8ff7}
 .enc .big{font-size:22px;line-height:1}.enc img{width:48px;height:48px;image-rendering:pixelated;margin:-8px 0}
 .enc .et{font-size:17px;font-weight:700;color:var(--ec)}.enc .es{font-size:13px;color:var(--mute)}
 .enc .who{margin-left:auto;font-size:13px;color:var(--mute);text-align:right}
+.ph{display:inline-block;padding:4px 10px;border:1px dashed color-mix(in srgb,var(--mute) 60%,transparent);border-radius:8px;color:var(--mute);font-size:13px}
+.phrow td{opacity:.75}.st.offen{background:transparent;border:1px dashed var(--mute);color:var(--mute)}
 .capl{font-size:14px}.capl span{color:var(--mute);font-size:13px}.capover{color:var(--red);font-weight:700}
 .evo{font-size:13px;display:grid;gap:2px}.evo b{font-weight:500}.evo .soon{color:var(--ok);font-weight:500}
 .kv{font-size:13px;color:var(--mute)}.kv b{color:var(--ink);font-weight:500}
@@ -209,8 +211,8 @@ const RES={gefangen:'gefangen',besiegt:'besiegt',geflohen:'geflohen',gegner_gefl
 const STAT_SL={verbunden:'verbunden',wartet:'wartet auf Partner',laufend:'Kampf läuft',verpasst:'verpasst',tot:'tot'};
 const STAT_SOLO={verbunden:'gefangen',wartet:'offen',laufend:'Kampf läuft',verpasst:'verpasst',tot:'tot'};
 let STAT=STAT_SL;
-const FILT_SL=[['alle','Alle'],['verbunden','Verbunden'],['wartet','Wartet'],['verpasst','Verpasst'],['tot','Friedhof']];
-const FILT_SOLO=[['alle','Alle'],['verbunden','Gefangen'],['verpasst','Verpasst'],['tot','Friedhof']];
+const FILT_SL=[['alle','Alle'],['offen','Offen'],['verbunden','Verbunden'],['wartet','Wartet'],['verpasst','Verpasst'],['tot','Friedhof']];
+const FILT_SOLO=[['alle','Alle'],['offen','Offen'],['verbunden','Gefangen'],['verpasst','Verpasst'],['tot','Friedhof']];
 let FILT=FILT_SL;
 (function(){const m=location.hash.match(/code=([^&]*)/);if(m){try{localStorage.setItem('sl_code',decodeURIComponent(m[1]))}catch(e){}history.replaceState(null,'',location.pathname)}})();
 function getCode(){try{return localStorage.getItem('sl_code')||''}catch(e){return ''}}
@@ -243,10 +245,10 @@ function renderDuo(){
     if(!p) return `<div class="pcard"><div class="pname"><span class="dot"></span>${S.solo?'Wartet auf dein Spiel':'Wartet auf Spieler '+(k==='p1'?1:2)}</div><div class="sub">${S.solo?'Starte melonDS und lade deinen Spielstand – der Tracker erkennt das Spiel dann von selbst.':k==='p1'?'Startet melonDS und ladet euren Spielstand – der Tracker erkennt das Spiel dann von selbst.':'Dein Partner startet den Tracker mit „Ich spiele mit“ und lädt sein Spiel in melonDS.'}</div><div class="team">${'<div class="mon empty"></div>'.repeat(6)}</div></div>`;
     const on=p.connected!==false && (S.now-p.seen)<12;
     const b='';
-    const team=pairSort(p.team).map(m=>{const c=pairColor(m.pid);const pct=m.maxhp?Math.round(100*m.hp/m.maxhp):0;
+    const team=pairSort(p.team).map(m=>{const c=pairColor(m.pid);const pct=m.hp==null?-1:m.maxhp?Math.round(100*m.hp/m.maxhp):0;
       const px=pairOf(m.pid);const tip=px&&px.partner?'Seelenband mit '+(px.partner.nick||px.partner.name)+' ('+px.a.name+')':'';
       if(m.is_egg)return `<div class="mon egg"><div class="eggi">🥚</div><div class="n">Ei</div><div class="l">ungeschlüpft</div></div>`;
-      return `<div class="mon${m.hp===0?' dead':''}" title="${esc(tip)}" style="${c?'--pc:'+c:''}">${img(m.species)}<div class="n">${esc(m.nick||G.species[m.species])}</div><div class="l">Lv. ${esc(m.level)}</div><div class="hp"><b style="width:${pct}%;${pct<25?'background:var(--red)':''}"></b></div></div>`}).join('');
+      return `<div class="mon${m.hp===0?' dead':''}" title="${esc(tip)}" style="${c?'--pc:'+c:''}">${img(m.species)}<div class="n">${esc(m.nick||G.species[m.species])}</div><div class="l">Lv. ${esc(m.level)}</div><div class="hp"><b style="width:${pct<0?100:pct}%;${pct<0?'background:var(--mute);opacity:.4':pct<25?'background:var(--red)':''}"></b></div></div>`}).join('');
     const fill='<div class="mon empty"></div>'.repeat(Math.max(0,6-(p.team||[]).length));
     const vio=(p.violations||[]);
     const vh=vio.length?`<div class="viol" role="status"><b>⚠ ${vio.length===1?'Regelverstoß':vio.length+' Regelverstöße'}</b>${vio.map(v=>typeof v==='string'?`<span>${esc(v)}</span>`:`<span>${esc(v.t)}${v.tip?`<br><em class="vtip">→ ${esc(v.tip)}</em>`:''}</span>`).join('')}</div>`:'';
@@ -300,18 +302,26 @@ function renderAlerts(){
 
 function cell(a,k){
   const e=a[k];
-  if(!e) return `<span class="sub">${a.status==='verpasst'?'–':'noch nichts'}</span>`;
+  if(!e) return `<span class="ph">offen</span>`;
   const meta=[RES[e.result]||e.result,e.level?'Lv. '+e.level:'',a[k+'_team']?'im Team':'',e.shiny?'Shiny':'',e.gift?'Geschenk':'',e.dead?'tot ('+e.dead_cause+')':''].filter(Boolean).join(' · ');
   return `<div class="ent${e.dead?' dead':''}">${img(e.species)}<div><div class="t">${esc(e.nick&&e.nick.toUpperCase()!==e.name.toUpperCase()?e.nick+' ('+e.name+')':e.name)}</div><div class="s">${esc(meta)}</div></div></div>`;
 }
 
 function renderAreas(){
+  const slots=(S.solo?['p1']:['p1','p2']).filter(k=>!S.players[k]||true);
+  const isOpen=a=>a.label>=0&&slots.some(k=>!a[k]);
+  const have=new Set(S.areas.map(a=>a.label));
+  const ph=(G.enc_locations||[]).filter(l=>!have.has(l)).map(l=>({label:l,name:G.locations[l],ph:true,status:'offen'}));
   const c={};for(const a of S.areas){const k=a.status==='laufend'?'wartet':a.status;c[k]=(c[k]||0)+1}
+  c.offen=S.areas.filter(isOpen).length+ph.length;
   $('filters').innerHTML=FILT.map(([k,l])=>`<button class="chip${filter===k?' on':''}" data-f="${k}">${l}${k!=='alle'&&c[k]?' '+c[k]:''}</button>`).join('');
-  const rows=S.areas.filter(a=>filter==='alle'||a.status===filter||(filter==='wartet'&&a.status==='laufend'));
+  const rows=filter==='offen'?S.areas.filter(isOpen).concat(ph):filter==='alle'?S.areas.concat(ph):
+    S.areas.filter(a=>a.status===filter||(filter==='wartet'&&a.status==='laufend'));
   if(!rows.length){$('areas').innerHTML=`<div class="empty-msg">${S.areas.length?'Keine Gebiete in diesem Filter.':'Noch keine Begegnungen – sobald ihr in hohes Gras lauft, erscheinen sie hier automatisch.'}</div>`;return}
   const n1=esc(S.players.p1?.name||'Spieler 1'),n2=esc(S.players.p2?.name||'Spieler 2');
   $('areas').innerHTML=`<table><thead><tr><th>Gebiet</th><th>${n1}</th>${S.solo?'':`<th>${n2}</th>`}<th>Status</th><th></th></tr></thead><tbody>${rows.map(a=>{
+    if(a.ph)return `<tr class="phrow"><td><span class="sw" style="--pc:transparent"></span> ${esc(a.name)}</td>${slots.map(k=>`<td data-l="${esc(S.players[k]?.name||k)}"><span class="ph">offen</span></td>`).join('')}
+      <td><span class="st offen">offen</span></td><td><button class="mini" data-fill="${a.label}">Nachtragen</button></td></tr>`;
     const key=String(a.label);const open=openRow===key;
     const menu=open?`<tr><td colspan="5"><div class="menu">${(S.solo?['p1']:['p1','p2']).map(k=>{const e=a[k];const nm=esc(S.players[k]?.name||k);
       if(!e) return `<div class="row"><b>${nm}:</b><span class="sub">kein Eintrag</span></div>`;
@@ -407,7 +417,7 @@ function renderDetails(){
 function monCard(m){{
       if(m.is_egg){const x=areaOf(m.pid);return `<div class="dmon"><div class="dhead"><span class="eggi" style="font-size:34px;width:56px;text-align:center">🥚</span><div><div class="t">Ei</div><div class="s">noch nicht geschlüpft – Werte erscheinen danach</div></div></div></div>`}
       const c=pairColor(m.pid),N=natInfo(m.nature);
-      let h=`<div class="dmon${m.hp===0?' dead':''}" style="${c?'--pc:'+c:''}"><div class="dhead">${img(m.species)}<div><div class="t">${esc(m.nick||G.species[m.species])}</div><div class="s">${esc(G.species[m.species]||'')} · Lv. ${esc(m.level)} ${m.maxhp?` · KP ${esc(m.hp)}/${esc(m.maxhp)}`:''}${statusTxt(m.status)?' · <b class="stx">'+statusTxt(m.status)+'</b>':''}${m.active?' · <b class="act">im Kampf</b>':''}</div></div></div>`;
+      let h=`<div class="dmon${m.hp===0?' dead':''}" style="${c?'--pc:'+c:''}"><div class="dhead">${img(m.species)}<div><div class="t">${esc(m.nick||G.species[m.species])}</div><div class="s">${esc(G.species[m.species]||'')} · Lv. ${esc(m.level)} ${m.maxhp?` · KP ${m.hp==null?'?':esc(m.hp)}/${esc(m.maxhp)}`:''}${statusTxt(m.status)?' · <b class="stx">'+statusTxt(m.status)+'</b>':''}${m.active?' · <b class="act">im Kampf</b>':''}</div></div></div>`;
       if(m.active&&m.boosts){const bs=m.boosts.map((v,i)=>[i,v-6]).filter(([i,v])=>i>0&&v);if(bs.length)h+=`<div class="kv">Kampfwerte: ${bs.map(([i,v])=>`<b class="${v>0?'bup':'bdn'}">${BST[i]} ${v>0?'+':'−'}${Math.abs(v)}</b>`).join(' · ')}</div>`}
       {const x=areaOf(m.pid);if(x)h+=`<div class="areal" style="${c?'--pc:'+c:''}"><i></i>${esc(x.a.name)}</div>`}
       if(DV.wesen&&N)h+=`<div class="nat">Wesen: <b>${esc(N.name)}</b>${N.up?'':' · neutral'}</div>`;
@@ -492,6 +502,10 @@ document.addEventListener('keydown',ev=>{const h=ev.target.closest&&ev.target.cl
 applyColl();
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('rulesdlg').hidden=true;$('newrundlg').hidden=true}});
 document.addEventListener('click',ev=>{
+  const fb=ev.target.closest('[data-fill]');
+  if(fb){const box=document.querySelector('.box[data-col="manual"]');COLL.manual=false;applyColl();
+    $('m_loc_q').value='';$('m_loc').querySelectorAll('option').forEach(o=>o.hidden=false);$('m_loc').value=fb.dataset.fill;
+    box.scrollIntoView({behavior:'smooth',block:'center'});$('m_sp_q').focus({preventScroll:true});return}
   const br=ev.target.closest('tr[data-brow]');
   if(br){const k=+br.dataset.brow;bankOpen.row=bankOpen.row===k?null:k;render();return}
   const nr=ev.target.closest('[data-newrun]');
