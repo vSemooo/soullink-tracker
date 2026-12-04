@@ -39,23 +39,41 @@ class CitraRPC:
         self.s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.s.settimeout(0.5)
         self.last_bad = ""
+        self.ver = 1          # alte Citra-Versionen: 1, Azahar ab ~2127: 2
+        self.chunk = 32
 
     def _req(self, typ, a1, a2):
         """Anfrage mit zwei u32-Argumenten; gibt (Typ, Daten) der Antwort zurück."""
         rid = random.getrandbits(32)
-        self.s.sendto(struct.pack("<IIIIII", 1, rid, typ, 8, a1, a2), ("127.0.0.1", PORT))
+        self.s.sendto(struct.pack("<IIIIII", self.ver, rid, typ, 8, a1, a2), ("127.0.0.1", PORT))
         while True:
-            data = self.s.recv(2048)
+            data = self.s.recv(65536)
             ver, rid2, typ2, size = struct.unpack_from("<IIII", data, 0)
             if rid2 == rid:
                 break
-        if ver != 1 or typ2 != typ or size != len(data) - 16:
+        if ver not in (1, 2) or typ2 != typ or size != len(data) - 16:
             self.last_bad = data[:48].hex()
             return None
         return data[16:]
 
     def _read32(self, addr, n):
         return self._req(1, addr, n)
+
+    def detect_version(self):
+        """Protokollversion herausfinden: 2 (Azahar neu) oder 1 (Citra/alt)."""
+        for v, chunk in ((2, 1024), (1, 32)):
+            self.ver, self.chunk = v, chunk
+            try:
+                r = self._req(4, 0, 0)          # Prozess abfragen (nur v2) …
+                if r is not None and len(r) == 4:
+                    return v
+                r = self._req(1, 0x00100000, 4)  # … oder einfach lesen
+                if r is not None and len(r) == 4:
+                    return v
+            except (socket.timeout, OSError):
+                pass
+        self.ver, self.chunk = 1, 32
+        return None
 
     def select_game(self):
         """Azahar: Spiel-Prozess für Speicherzugriffe auswählen (bei Citra unnötig, Fehler werden ignoriert)."""
@@ -94,7 +112,7 @@ class CitraRPC:
     def read(self, addr, n):
         out = bytearray()
         while n > 0:
-            k = min(n, 32)
+            k = min(n, self.chunk)
             part = self._read32(addr, k)
             if part is None or len(part) != k:
                 if part is not None:
@@ -122,6 +140,8 @@ def show_mon(prefix, m):
 def part_rpc():
     log("== Teil 1: Citra-Skript-Schnittstelle ==")
     rpc = CitraRPC()
+    v = rpc.detect_version()
+    log(f"  Protokollversion: {v if v else 'unbekannt'}")
     try:
         for line in rpc.select_game():
             log("  " + line)
@@ -170,6 +190,16 @@ def part_rpc():
         log(f"  {name} @ {addr:08X}: {len(ok)} gültige Pokémon")
         for m in ok[:6]:
             show_mon("     ", m)
+    if rpc.chunk >= 1024:
+        log("== Teil 2b: Suche im Spiel-Speicher 08000000–09000000 über die Schnittstelle ==")
+        t0, found = time.time(), 0
+        for base in range(0x08000000, 0x09000000, 0x10000):
+            buf = rpc.read(base, 0x10000)
+            if not buf:
+                continue
+            for addr, m in find_pkms(buf, base, pkm6.PARTY, limit=20):
+                show_mon(f"  {addr:08X}:", m); found += 1
+        log(f"  {found} Treffer in {time.time() - t0:.1f} s")
     return rpc
 
 
