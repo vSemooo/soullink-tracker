@@ -134,7 +134,8 @@ def show_mon(prefix, m):
     if not m:
         return
     log(f"{prefix} Art #{m['species']:<3} „{m['nick']}“ Lv.{m.get('level', '?')} KP {m.get('hp', '?')}/"
-        f"{m.get('maxhp', '?')} PID {m['pid']:08X} EC {m['ec']:08X} Fangort {m['met']} Ei-Ort {m['egg_loc']}")
+        f"{m.get('maxhp', '?')} PID {m['pid']:08X} EC {m['ec']:08X} Fangort {m['met']} Ei-Ort {m['egg_loc']} "
+        f"OT „{m.get('ot', '')}“ {m['otid'] & 0xFFFF:05d} Ball {m['ball']} Exp {m['exp']}")
 
 
 def part_rpc():

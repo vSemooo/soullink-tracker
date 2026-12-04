@@ -62,6 +62,7 @@ def decode(raw, party=True):
         "egg_loc": struct.unpack_from("<H", d, 0xD8 - 0xB0)[0], "met": struct.unpack_from("<H", d, 0xDA - 0xB0)[0],
         "ball": d[0xDC - 0xB0], "met_level": d[0xDD - 0xB0] & 0x7F, "enc_type": d[0xDE - 0xB0],
         "version": d[0xDF - 0xB0],
+        "ot": nick_text(d[0:24]),
     }
     # Pokémon-Kennung: wie in Gen 4/5 nehmen wir die PID; die EC ist ebenfalls eindeutig
     if party and len(raw) >= PARTY:
