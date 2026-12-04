@@ -427,9 +427,12 @@ def part_ort(place):
         return 0
     # Ortsnummern der eingetippten Namen (wie im Fangort) – passende Kandidaten zuerst
     ids = {}
-    for fn2 in (os.path.join(HERE, "..", "programm2", "gamedata_xy_de.json"), os.path.join(HERE, "gamedata_xy_de.json")):
+    for fn2 in (os.path.join(HERE, "orte_xy.json"), os.path.join(HERE, "..", "programm2", "gamedata_xy_de.json"),
+                os.path.join(HERE, "gamedata_xy_de.json")):
         try:
-            locs = json.load(open(fn2, encoding="utf-8"))["locations"]
+            locs = json.load(open(fn2, encoding="utf-8"))
+            if isinstance(locs, dict):
+                locs = locs["locations"]
             for k in keys:
                 ids[k] = {i for i, nme in enumerate(locs) if (nme or "").strip().lower() == k}
             break
@@ -441,7 +444,7 @@ def part_ort(place):
     log("  Adresse  | " + " | ".join(keys))
     for i in hit[:60]:
         log(f"  {addr(i):08X} | " + " | ".join(str(groups[k][0][i]) for k in keys) + "   ← passt zur Fangort-Nummer")
-    for i in rest[:150]:
+    for i in rest[:300]:
         log(f"  {addr(i):08X} | " + " | ".join(str(groups[k][0][i]) for k in keys))
 
 
