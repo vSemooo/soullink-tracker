@@ -38,6 +38,7 @@ class CitraRPC:
     def __init__(self):
         self.s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.s.settimeout(0.5)
+        self.last_bad = ""
 
     def _read32(self, addr, n):
         rid = random.getrandbits(32)
@@ -49,6 +50,7 @@ class CitraRPC:
             if rid2 == rid:
                 break
         if ver != 1 or typ != 1 or size != len(data) - 16:
+            self.last_bad = data[:48].hex()
             return None
         return data[16:]
 
@@ -87,7 +89,8 @@ def part_rpc():
         log(f"  keine Antwort ({e.__class__.__name__}) – Schnittstelle nicht aktiv")
         return None
     if code is None:
-        log("  Antwort ungültig")
+        log(f"  Antwort ungültig – Rohdaten: {rpc.last_bad}")
+        log("  (Tipp: nur EINEN Emulator offen haben und dort ein Spiel laufen lassen)")
         return None
     log(f"  OK – Programmcode bei 0x00100000: {code.hex()}")
     t = time.time(); n = 0
@@ -114,7 +117,7 @@ def find_citra():
     return M, hits
 
 
-def scan_regions(proc, min_size=32 * 1024 * 1024):
+def scan_regions(proc, min_size=8 * 1024 * 1024):
     """Große Speicherbereiche (der 3DS-Arbeitsspeicher ist 128/256 MB am Stück)."""
     return [(a, s) for a, s in proc.regions() if s >= min_size]
 
@@ -162,33 +165,37 @@ def part_process(rpc):
     log(f"  gefunden: {hits}")
     if not hits:
         return
-    proc = M.Proc(hits[0][0])
-    regs = scan_regions(proc)
-    log(f"  große Speicherbereiche: {[(hex(a), s // (1024 * 1024)) for a, s in regs]} (Adresse, MB)")
     party_guest = None
     if rpc:
         raw = rpc.read(KNOWN["Team X/Y"][0], 64)
         if raw and any(raw):
             party_guest = (KNOWN["Team X/Y"][0], raw)
-    t0 = time.time()
     total = []
-    for a, s in regs:
-        for off in range(0, s, 16 * 1024 * 1024):
-            chunk = proc.read(a + off, min(16 * 1024 * 1024, s - off))
-            if not chunk:
-                continue
-            if party_guest:
-                p = chunk.find(party_guest[1])
-                if p >= 0:
-                    host = a + off + p
-                    log(f"  Team gefunden: Spiel-Adresse {party_guest[0]:08X} = Prozess-Adresse {host:X} "
-                        f"(Bereich {a:X}+{off + p:X}, Verschiebung {host - party_guest[0]:X})")
-            for addr, m in find_pkms(chunk, a + off, pkm6.PARTY, limit=60):
-                total.append(("team", addr, m))
-    log(f"  Suche dauerte {time.time() - t0:.1f} s")
+    for pid, name in hits:
+        try:
+            proc = M.Proc(pid)
+            regs = scan_regions(proc)
+        except Exception as e:
+            log(f"  {name} ({pid}): nicht lesbar: {e!r}"); continue
+        log(f"  {name} ({pid}): große Speicherbereiche: {[(hex(a), s // (1024 * 1024)) for a, s in regs]} (Adresse, MB)")
+        t0 = time.time(); n0 = len(total)
+        for a, s in regs:
+            for off in range(0, s, 16 * 1024 * 1024):
+                chunk = proc.read(a + off, min(16 * 1024 * 1024, s - off))
+                if not chunk:
+                    continue
+                if party_guest:
+                    p = chunk.find(party_guest[1])
+                    if p >= 0:
+                        host = a + off + p
+                        log(f"  Team gefunden: Spiel-Adresse {party_guest[0]:08X} = Prozess-Adresse {host:X} "
+                            f"(Bereich {a:X}+{off + p:X}, Verschiebung {host - party_guest[0]:X})")
+                for addr, m in find_pkms(chunk, a + off, pkm6.PARTY, limit=60):
+                    total.append((name, addr, m))
+        log(f"  {name}: Suche dauerte {time.time() - t0:.1f} s, {len(total) - n0} Treffer")
     log("== Teil 4: gültige Pokémon mit Team-Teil (Team, Kampf-Gegner …) ==")
-    for kind, addr, m in total[:80]:
-        show_mon(f"  {addr:X}:", m)
+    for name, addr, m in total[:80]:
+        show_mon(f"  {name} {addr:X}:", m)
     if not total:
         log("  keine gefunden")
 
