@@ -1,0 +1,222 @@
+"""Diagnose für Pokémon X/Y in Citra.
+
+Prüft, ob und wie der Tracker die Spieldaten aus Citra lesen kann, und schreibt alles nach
+diagnose_citra.txt (neben die EXE bzw. in diesen Ordner). Bitte bei laufendem Spiel starten
+(Spielstand geladen, Spielfigur steht im Freien) und die Datei an Claude schicken.
+
+Teil 1: Citras eingebaute Skript-Schnittstelle (UDP 45987) – liest Speicher über die Spiel-Adressen.
+Teil 2: Bekannte Adressen von X/Y (Team, Boxen) prüfen.
+Teil 3: Citra-Prozess nach dem Team durchsuchen und Spiel-Adressen den Prozess-Adressen zuordnen.
+Teil 4: Alle gültigen Pokémon-Datensätze im Spielspeicher auflisten (zeigt im Kampf die Gegner).
+"""
+import os
+import random
+import socket
+import struct
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pkm6  # noqa: E402
+
+OUT_DIR = os.environ.get("SOULLINK_APP_DIR") or os.path.dirname(
+    os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
+LOG = []
+
+
+def log(*a):
+    s = " ".join(str(x) for x in a)
+    print(s, flush=True)
+    LOG.append(s)
+
+
+# ------------------------------------------------------------------ Teil 1: Skript-Schnittstelle
+PORT = 45987
+
+
+class CitraRPC:
+    def __init__(self):
+        self.s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.s.settimeout(0.5)
+
+    def _read32(self, addr, n):
+        rid = random.getrandbits(32)
+        req = struct.pack("<IIIIII", 1, rid, 1, 8, addr, n)
+        self.s.sendto(req, ("127.0.0.1", PORT))
+        while True:
+            data = self.s.recv(64)
+            ver, rid2, typ, size = struct.unpack_from("<IIII", data, 0)
+            if rid2 == rid:
+                break
+        if ver != 1 or typ != 1 or size != len(data) - 16:
+            return None
+        return data[16:]
+
+    def read(self, addr, n):
+        out = bytearray()
+        while n > 0:
+            k = min(n, 32)
+            part = self._read32(addr, k)
+            if part is None or len(part) != k:
+                return None
+            out += part; addr += k; n -= k
+        return bytes(out)
+
+
+# Bekannte Adressen (Spiel-Adressen im 3DS-Speicher) aus offenen Werkzeugen
+KNOWN = {
+    "Team X/Y": (0x08CE1CF8, pkm6.PARTY, 6),
+    "Box 1 X/Y": (0x08C861C8, pkm6.STORED, 30),
+    "Team OR/AS": (0x08CFB26C, pkm6.PARTY, 6),
+}
+
+
+def show_mon(prefix, m):
+    if not m:
+        return
+    log(f"{prefix} Art #{m['species']:<3} „{m['nick']}“ Lv.{m.get('level', '?')} KP {m.get('hp', '?')}/"
+        f"{m.get('maxhp', '?')} PID {m['pid']:08X} EC {m['ec']:08X} Fangort {m['met']} Ei-Ort {m['egg_loc']}")
+
+
+def part_rpc():
+    log("== Teil 1: Citra-Skript-Schnittstelle ==")
+    rpc = CitraRPC()
+    try:
+        code = rpc.read(0x00100000, 4)
+    except (socket.timeout, OSError) as e:
+        log(f"  keine Antwort ({e.__class__.__name__}) – Schnittstelle nicht aktiv")
+        return None
+    if code is None:
+        log("  Antwort ungültig")
+        return None
+    log(f"  OK – Programmcode bei 0x00100000: {code.hex()}")
+    t = time.time(); n = 0
+    while time.time() - t < 1.0:
+        rpc.read(0x08000000, 32); n += 1
+    log(f"  Geschwindigkeit: {n} Anfragen/s à 32 Bytes = {n * 32 // 1024} KB/s")
+    log("== Teil 2: bekannte Adressen ==")
+    for name, (addr, size, count) in KNOWN.items():
+        raw = rpc.read(addr, size * count)
+        if raw is None:
+            log(f"  {name} @ {addr:08X}: nicht lesbar"); continue
+        mons = [pkm6.decode(raw[i * size:(i + 1) * size], party=size == pkm6.PARTY) for i in range(count)]
+        ok = [m for m in mons if m]
+        log(f"  {name} @ {addr:08X}: {len(ok)} gültige Pokémon")
+        for m in ok[:6]:
+            show_mon("     ", m)
+    return rpc
+
+
+# ------------------------------------------------------------------ Teil 3/4: Prozess-Speicher
+def find_citra():
+    import memreader as M
+    hits = [(pid, n) for pid, n in M.list_processes() if any(k in n.lower() for k in ("citra", "azahar", "lime3ds"))]
+    return M, hits
+
+
+def scan_regions(proc, min_size=32 * 1024 * 1024):
+    """Große Speicherbereiche (der 3DS-Arbeitsspeicher ist 128/256 MB am Stück)."""
+    return [(a, s) for a, s in proc.regions() if s >= min_size]
+
+
+import re
+_CAND = re.compile(rb"(?s)(?=[^\x00]...\x00\x00(?:[^\x00].|\x00[^\x00]))")
+
+
+def _quick_species(buf, k):
+    """Nur die Art entschlüsseln (billig), um Kandidaten auszusieben."""
+    ec = struct.unpack_from("<I", buf, k)[0]
+    pos = pkm6.ORDERS[((ec >> 13) & 31) % 24].index("A")
+    x = ec
+    for _ in range(pos * (pkm6.BLOCK // 2) + 1):
+        x = (x * 0x41C64E6D + 0x6073) & 0xFFFFFFFF
+    sp = struct.unpack_from("<H", buf, k + 8 + pos * pkm6.BLOCK)[0] ^ (x >> 16)
+    return 1 <= sp <= pkm6.MAX_SPECIES
+
+
+def find_pkms(buf, base, size, limit=400):
+    """Alle gültigen PKM-Datensätze (4-Byte-ausgerichtet) in einem Puffer."""
+    out, skip_to = [], 0
+    end = len(buf) - size
+    for mt in _CAND.finditer(buf):
+        k = mt.start()
+        if k % 4 or k < skip_to or k > end:
+            continue
+        if not _quick_species(buf, k):
+            continue
+        m = pkm6.decode(buf[k:k + size], party=size == pkm6.PARTY)
+        if m:
+            out.append((base + k, m))
+            skip_to = k + pkm6.STORED
+            if len(out) >= limit:
+                break
+    return out
+
+
+def part_process(rpc):
+    log("== Teil 3: Citra-Prozess ==")
+    try:
+        M, hits = find_citra()
+    except Exception as e:
+        log(f"  Prozessliste nicht lesbar: {e}"); return
+    log(f"  gefunden: {hits}")
+    if not hits:
+        return
+    proc = M.Proc(hits[0][0])
+    regs = scan_regions(proc)
+    log(f"  große Speicherbereiche: {[(hex(a), s // (1024 * 1024)) for a, s in regs]} (Adresse, MB)")
+    party_guest = None
+    if rpc:
+        raw = rpc.read(KNOWN["Team X/Y"][0], 64)
+        if raw and any(raw):
+            party_guest = (KNOWN["Team X/Y"][0], raw)
+    t0 = time.time()
+    total = []
+    for a, s in regs:
+        for off in range(0, s, 16 * 1024 * 1024):
+            chunk = proc.read(a + off, min(16 * 1024 * 1024, s - off))
+            if not chunk:
+                continue
+            if party_guest:
+                p = chunk.find(party_guest[1])
+                if p >= 0:
+                    host = a + off + p
+                    log(f"  Team gefunden: Spiel-Adresse {party_guest[0]:08X} = Prozess-Adresse {host:X} "
+                        f"(Bereich {a:X}+{off + p:X}, Verschiebung {host - party_guest[0]:X})")
+            for addr, m in find_pkms(chunk, a + off, pkm6.PARTY, limit=60):
+                total.append(("team", addr, m))
+    log(f"  Suche dauerte {time.time() - t0:.1f} s")
+    log("== Teil 4: gültige Pokémon mit Team-Teil (Team, Kampf-Gegner …) ==")
+    for kind, addr, m in total[:80]:
+        show_mon(f"  {addr:X}:", m)
+    if not total:
+        log("  keine gefunden")
+
+
+def main():
+    log(f"Diagnose Citra · {time.strftime('%Y-%m-%d %H:%M:%S')} · Python {sys.version.split()[0]} · {sys.platform}")
+    mode = (sys.argv[1] if len(sys.argv) > 1 else "").strip()
+    if not mode and sys.stdin and sys.stdin.isatty():
+        print("Wo steht deine Spielfigur gerade?\n  1 = im Freien (kein Kampf)\n  2 = in einem wilden Kampf\n"
+              "  3 = in einer Horde\n  4 = in einem Trainerkampf")
+        mode = input("Zahl eingeben und Enter: ").strip()
+    log(f"Situation: {mode or '?'}")
+    rpc = None
+    try:
+        rpc = part_rpc()
+    except Exception as e:
+        log(f"  Fehler Teil 1/2: {e!r}")
+    try:
+        part_process(rpc)
+    except Exception as e:
+        log(f"  Fehler Teil 3/4: {e!r}")
+    path = os.path.join(OUT_DIR, "diagnose_citra.txt")
+    with open(path, "a", encoding="utf-8") as f:
+        f.write("\n".join(LOG) + "\n\n")
+    print(f"\nGespeichert in: {path}\nBitte diese Datei an Claude schicken.")
+    if sys.stdin and sys.stdin.isatty():
+        input("Enter zum Beenden …")
+
+
+if __name__ == "__main__":
+    main()
