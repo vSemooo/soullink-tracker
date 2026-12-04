@@ -90,6 +90,7 @@ def encode(fields, party=True):
     ivs = fields.get("ivs", [31, 30, 29, 28, 27, 26])
     struct.pack_into("<I", plain, 0x74, sum(v << (5 * i) for i, v in enumerate(ivs)) | (fields.get("egg", 0) << 30))
     struct.pack_into("<H", plain, 0xDA, fields.get("met", 8))
+    plain[0xDC] = fields.get("ball", 4)
     plain[0xDD] = fields.get("met_level", 5)
     body = bytes(plain[8:STORED])
     struct.pack_into("<H", plain, 6, sum(struct.unpack(f"<{len(body) // 2}H", body)) & 0xFFFF)

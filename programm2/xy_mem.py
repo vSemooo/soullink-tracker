@@ -305,5 +305,33 @@ class XYReader:
         mx, hp = struct.unpack_from("<HH", b, 0xE)
         return {"hp": hp, "maxhp": mx} if 0 < mx < 1000 and hp <= mx else None
 
+    # Fang: Schon beim „Spitzname geben?“ (Kampfblock ist dann weg, Pokémon noch nicht im Team) liegt
+    # eine fertige Kopie mit Ball, Fangort und eigener Trainer-ID im Speicher (Diagnose 04.12.2026: 0880xxxx).
+    CATCH_SCAN = (0x08800000, 0x08820000)
+
+    def caught_now(self, enemies):
+        if not enemies:
+            return False
+        lo, hi = self.CATCH_SCAN
+        try:
+            mem = self.read(lo, hi - lo)
+        except OSError:
+            return False
+        for e in enemies:
+            ec = e.get("ec")
+            if ec is None:
+                continue
+            key = struct.pack("<I", ec)
+            i = mem.find(key)
+            while i >= 0:
+                if i % 4 == 0:
+                    m = pkm6.decode(mem[i:i + pkm6.STORED], party=False)
+                    if m and m["pid"] == e["pid"] and m["ball"] and m["met"] and \
+                            (self._otid is None or m["otid"] == self._otid):
+                        e["met"] = m["met"]
+                        return True
+                i = mem.find(key, i + 1)
+        return False
+
     def find_roamer_slot(self, pid, species, level):
         return None

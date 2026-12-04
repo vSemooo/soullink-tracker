@@ -360,6 +360,12 @@ class EventTracker:
         enemy = {e["pid"] for e in b.get("enemy") or []}
         if not enemy:
             return False
+        if hasattr(self.r, "caught_now"):
+            try:
+                if self.r.caught_now(b.get("enemy_full") or []):
+                    return True
+            except Exception:
+                pass
         try:
             if enemy & {m["pid"] for m in (self.r.party() or [])}:
                 return True
@@ -436,6 +442,7 @@ class EventTracker:
                 b["type"], b["map"], b["label"] = info["type"], info["map"], info["label"]
                 b["enemy"] = [self._mon_info(m) for m in info["enemy"]] + \
                              [self._mon_info(m) for m in (info["enemy2"] or [])]
+                b["enemy_full"] = [{"pid": m["pid"], "ec": m.get("ec")} for m in info["enemy"] + (info["enemy2"] or [])]
                 b["wild"] = not (info["type"] & (BATTLE_TYPE_TRAINER | BATTLE_TYPE_LINK | BATTLE_TYPE_CATCH_TUTORIAL))
                 if info.get("horde"):
                     self.horde_pids |= {e["pid"] for e in b["enemy"]}
