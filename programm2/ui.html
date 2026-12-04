@@ -327,9 +327,10 @@ function liveCard(k){const p=S.players[k];if(!p)return '';
       <div class="verdict">✓ ${esc(e.text)}</div>${e.tip?`<div class="sub" style="margin-top:8px">${esc(e.tip)}</div>`:''}</div>`}
   else if(b&&b.mons&&b.mons.length){const m=b.mons[0];
     h=`<div class="card live idle"><div class="k">● ${esc(p.name)} · Kampf</div><div class="big"><div class="pic">${img(m.species)}</div><div><div class="nm">${esc(spName(m.species))}</div><div class="sub">Lv. ${esc(m.level)}${b.label!=null?' · '+esc(locName(b.label)):''}</div></div></div></div>`}
-  else h=`<div class="card live idle"><div class="k">${esc(p.name)} · ${online(p)?'kein Kampf':'offline'}</div><div class="sub" style="margin-top:6px">${p.label!=null?'Ort: '+esc(locName(p.label)):''}</div>`+
+  else h=`<div class="card live idle"><div class="k">${esc(p.name)} · ${online(p)?'kein Kampf':'offline'}</div><div class="sub" style="margin-top:6px">${p.label!=null&&!xy?'Ort: '+esc(locName(p.label)):''}</div>`+
     (xy?'':'')+'</div>';
-  if(xy){const here=p.here;
+  if(xy&&p.label!=null){h=h.replace(/<\/div>$/,'')+`<div class="here"><label>Gebiet (automatisch)</label><b>${esc(locName(p.label))}</b></div></div>`}
+  else if(xy){const here=p.here;
     h=h.replace(/<\/div>$/,'')+`<div class="here"><label>Gebiet (von Hand)</label><input type="search" data-hq="${k}" placeholder="Gebiet suchen …"><select data-here="${k}"><option value="">– Gebiet wählen –</option>${encOpts(here)}</select>${here==null?`<span class="sub" style="color:var(--warn)">${b&&b.mons&&b.mons.length?'Gebiet wählen – dann siehst du sofort, ob du fangen darfst.':'Ohne Gebiet zählt der Tracker keine Begegnung.'}</span>`:''}</div></div>`}
   return h}
 function encOpts(sel){const ids=(G.enc_locations&&G.enc_locations.length?G.enc_locations:locList().map(x=>x[0]));
@@ -467,7 +468,7 @@ let runMsg='';
 
 /* ---------- Regeln ---------- */
 const RULES_SL=['Nur die erste Begegnung pro Gebiet zählt.','Dupes-Klausel: Entwicklungslinien, die einer von euch schon gefangen hat (auch die Starter), zählen nicht – dann zählt die nächste Begegnung.','Shiny-Klausel: Shinys verbrauchen kein Gebiet.','Seelenband: Die Pokémon eines Gebiets sind verbunden und immer gemeinsam im Team oder gemeinsam in der Box.','Stirbt eines, ist auch der Partner tot. Fehlt einem die Begegnung (Flucht, besiegt), ist das Paar gesperrt.','Statics, Legendäre, Umherstreifer und Eier zählen als eigenes Gebiet. Geschenke zählen als Seelenband-Paar.','Level-Cap: kein Team-Pokémon über dem Level des nächsten Arenaleiters.','Die Challenge beginnt erst mit der ersten wilden Begegnung.','Ein Pokémon mit 0 KP gilt als tot.','Verliert einer einen Kampf (alle besiegt), ist der Run vorbei.'];
-const RULES_XY=['Horden zählen nicht als Begegnung.','Freundessafari: die erste Begegnung zählt.','Das Gebiet wählt ihr bei X/Y oben rechts von Hand – ohne Gebiet zählt der Tracker keine Begegnung.'];
+const RULES_XY=['Horden zählen nicht als Begegnung.','Freundessafari: die erste Begegnung zählt.','Das Gebiet erkennt der Tracker bei X/Y automatisch. Nur falls nicht, rechts von Hand wählen.'];
 const RULES_SOLO=['Nur die erste Begegnung pro Gebiet zählt.','Dupes-Klausel: schon gefangene Entwicklungslinien zählen nicht.','Shiny-Klausel: Shinys verbrauchen kein Gebiet.','Besiegte Pokémon sind tot.','Statics, Legendäre, Umherstreifer und Eier zählen als eigenes Gebiet.','Level-Cap: kein Team-Pokémon über dem Level des nächsten Arenaleiters.','Die Challenge beginnt erst mit der ersten wilden Begegnung.','Verlierst du einen Kampf (alle besiegt), ist der Run vorbei.'];
 
 /* ---------- Gesamt ---------- */

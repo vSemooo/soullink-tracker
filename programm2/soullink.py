@@ -221,7 +221,7 @@ class GameWatcher(threading.Thread):
         if rpc.title and rpc.title not in TITLES:
             self.status = "Azahar läuft, aber nicht mit Pokémon X oder Y"
             return None
-        reader = XYReader(rpc.read, game)
+        reader = XYReader(rpc.read, game, GAMEDATAS.get(game, GAMEDATA_Y).get("map_label"))
         try:
             if not reader.party():
                 self.status = "Azahar läuft – Spielstand laden (noch kein Team gefunden)"

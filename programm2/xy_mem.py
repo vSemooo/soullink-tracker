@@ -22,6 +22,12 @@ BATTLE_SCAN = (0x08100000, 0x08300000)
 ENEMY_OFF = 0x1748
 HEAP = (0x08000000, 0x09000000)
 
+# Aktuelle Zone: Zeiger im festen Spielspeicher -> Feld-Struktur, Zone bei +0x1C (Ort-Diagnose 04.12.2026:
+# Route 4/5/6 = Zone 261/262/263, Illumina City = 64). Zone -> Gebiet steht in den Spieldaten (map_label).
+ZONE_PTRS = (0x006D331C, 0x006D3A64, 0x00749900)
+ZONE_OFF = 0x1C
+ZONE_FALLBACK = 0x081828EC
+
 BATTLE_TYPE_TRAINER = 1 << 0
 BATTLE_HORDE = 1 << 12          # nur hier verwendet: Horde (zählt nach euren Regeln nicht)
 
@@ -54,9 +60,10 @@ class XYReader:
     RESULT_INFERRED = True       # kein Ergebnis-Feld bekannt: Ausgang aus KP / neuem Pokémon ableiten
     FIELD_DELAY = 25.0           # so lange nach dem Kampf „noch nicht im Freien“ (Pokédex, Spitzname …)
 
-    def __init__(self, read, game="y"):
+    def __init__(self, read, game="y", map_label=None):
         self.read = read
         self.game = game
+        self.map_label = map_label or []
         self._party_addr = PARTY_ADDR
         self._battle = None
         self._battle_scan = float("-inf")
@@ -132,11 +139,30 @@ class XYReader:
                     out.append(m)
         return out
 
+    def zone(self):
+        n = len(self.map_label) or 360
+        for pa in ZONE_PTRS:
+            try:
+                p = struct.unpack("<I", self.read(pa, 4))[0]
+                if HEAP[0] <= p < HEAP[1]:
+                    z = struct.unpack("<I", self.read(p + ZONE_OFF, 4))[0]
+                    if 0 <= z < n:
+                        return z
+            except OSError:
+                pass
+        try:
+            z = struct.unpack("<I", self.read(ZONE_FALLBACK, 4))[0]
+            return z if 0 <= z < n else None
+        except OSError:
+            return None
+
     def location(self):
-        return None             # Gebiet noch unbekannt (Phase 2) – wird von Hand gewählt
+        z = self.zone()
+        return {"map": z} if z is not None and self.map_label else None
 
     def label_for_zone(self, zone):
-        return None
+        ml = self.map_label
+        return ml[zone] if zone is not None and 0 <= zone < len(ml) else None
 
     def trainer_id(self):
         if self._otid is None:
@@ -230,7 +256,9 @@ class XYReader:
         typ = 0 if wild and not horde else BATTLE_TYPE_TRAINER
         if horde:
             typ |= BATTLE_HORDE
-        return {"type": typ, "map": None, "label": None, "player": player or None, "enemy": enemy or None,
+        loc = self.location() or {}
+        z = loc.get("map")
+        return {"type": typ, "map": z, "label": self.label_for_zone(z), "player": player or None, "enemy": enemy or None,
                 "enemy2": None, "result": 0, "status": 0, "horde": horde}
 
     # Live-KP im Kampf: eigene Kampf-Struktur (unverschlüsselt) mit Zeiger auf die Pokémon-Kopie:
