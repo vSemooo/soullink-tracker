@@ -450,14 +450,94 @@ def part_ort(place):
         log(f"  {addr(i):08X} | " + " | ".join(str(groups[k][0][i]) for k in keys))
 
 
+def part_zonen(root):
+    """Zonentabelle (Zone -> Ortsnummer) in einem RomFS-Dump von Pokémon X/Y suchen.
+    Bekannt aus der Ort-Diagnose: Zone 261/262/263 = Route 4/5/6 (Ort 20/28/34), Zone 64 = Illumina City (Ort 22)."""
+    import json
+    log(f"== Zonentabelle suchen in: {root} ==")
+    files = []
+    for dp, _dn, fns in os.walk(root):
+        for fn in fns:
+            path = os.path.join(dp, fn)
+            try:
+                if os.path.getsize(path) <= 4 * 1024 * 1024:
+                    files.append(path)
+            except OSError:
+                pass
+    # Zonendaten liegen bei X/Y in a/0/1/… – die zuerst, dann kleine Dateien zuerst
+    files.sort(key=lambda p: (0 if os.sep.join(("a", "0", "1")) in p or "a/0/1" in p else 1, os.path.getsize(p)))
+    log(f"  {len(files)} Dateien")
+    t0 = time.time()
+    k20 = struct.pack("<H", 20)
+    found = None
+    for path in files:
+        try:
+            d = open(path, "rb").read()
+        except OSError:
+            continue
+        i = d.find(k20)
+        while i >= 0 and not found:
+            for S in range(8, 0x200, 2):
+                if d[i + S:i + S + 2] == b"\x1c\x00" and d[i + 2 * S:i + 2 * S + 2] == b"\x22\x00":
+                    j = i - (261 - 64) * S
+                    if j >= 0 and d[j:j + 2] == b"\x16\x00":
+                        found = (path, i - 261 * S, S, d)
+                        break
+            i = d.find(k20, i + 1)
+        if found:
+            break
+    log(f"  Suche dauerte {time.time() - t0:.0f} s")
+    if not found:
+        log("  Nicht gefunden. Dateien (Größe):")
+        for path in sorted(files, key=lambda p: os.path.getsize(p))[-40:]:
+            log(f"    {os.path.relpath(path, root)}  {os.path.getsize(path)}")
+        return
+    path, base, S, d = found
+    table = []
+    z = 0
+    while base + z * S + 2 <= len(d) and z < 2000:
+        table.append(struct.unpack_from("<H", d, base + z * S)[0] if base + z * S >= 0 else 0)
+        z += 1
+    log(f"  GEFUNDEN in {os.path.relpath(path, root)}: Abstand {S:#x}, {len(table)} Zonen")
+    out = os.path.join(OUT_DIR, "zonen_xy.json")
+    json.dump({"file": os.path.relpath(path, root), "stride": S, "zones": table}, open(out, "w", encoding="utf-8"))
+    log(f"  gespeichert: {out}")
+    log("  Zone 261-263: " + ", ".join(str(table[x]) for x in (261, 262, 263)) + f" · Zone 64: {table[64]}")
+
+
 def main():
     log(f"Diagnose Citra · {time.strftime('%Y-%m-%d %H:%M:%S')} · Python {sys.version.split()[0]} · {sys.platform}")
     mode = (sys.argv[1] if len(sys.argv) > 1 else "").strip()
     if not mode and sys.stdin and sys.stdin.isatty():
         print("Wo steht deine Spielfigur gerade?\n  1 = im Freien (kein Kampf)\n  2 = in einem wilden Kampf\n"
-              "  3 = in einer Horde\n  4 = in einem Trainerkampf\n  5 = Ort-Diagnose (Gebietserkennung)")
+              "  3 = in einer Horde\n  4 = in einem Trainerkampf\n  5 = Ort-Diagnose (Gebietserkennung)\n  6 = Zonentabelle aus RomFS-Dump suchen")
         mode = input("Zahl eingeben und Enter: ").strip()
     log(f"Situation: {mode or '?'}")
+    if mode == "6":
+        cands = []
+        for base in (os.environ.get("APPDATA"), os.environ.get("LOCALAPPDATA")):
+            for emu in ("Azahar", "azahar", "Citra", "citra", "Lime3DS"):
+                if base:
+                    cands.append(os.path.join(base, emu, "dump", "romfs"))
+        root = next((c for c in cands if os.path.isdir(c)), "")
+        if sys.stdin and sys.stdin.isatty():
+            print(f"RomFS-Ordner{' (Enter = ' + root + ')' if root else ''}:")
+            got = input("Ordner einfügen und Enter: ").strip().strip('"')
+            root = got or root
+        try:
+            if not root or not os.path.isdir(root):
+                log(f"  Ordner nicht gefunden: {root!r}")
+            else:
+                part_zonen(root)
+        except Exception as e:
+            log(f"  Fehler Zonensuche: {e!r}")
+        path = os.path.join(OUT_DIR, "diagnose_citra.txt")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\n".join(LOG) + "\n\n")
+        print(f"\nGespeichert in: {path}")
+        if sys.stdin and sys.stdin.isatty():
+            input("Enter zum Beenden …")
+        return
     if mode == "5":
         place = input("Wo stehst du genau? (z. B. Route 4 oder Illumina City): ").strip() if sys.stdin and sys.stdin.isatty() else "?"
         try:
