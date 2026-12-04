@@ -340,6 +340,8 @@ class Run:
             return {}
 
         if k == "status":
+            if "battle" in ev and not ev.get("battle"):
+                p["pending_enc"] = None      # Kampf vorbei, ohne dass ein Gebiet gewählt wurde
             if "battle" in ev and not ev.get("battle") and p.get("enc_now") and time.time() - p["enc_now"]["t"] > 15:
                 p["enc_now"] = None      # Kampf längst vorbei (z. B. Tracker neu gestartet)
             if ev.get("badges") is not None:
@@ -384,7 +386,10 @@ class Run:
                 if p.get("here") is None:
                     if k == "begegnung_start":
                         names = ", ".join(self.species_name(m["species"]) for m in ev.get("mons") or [])
+                        p["pending_enc"] = {**ev, "kind": "begegnung_start"}
                         self.log(slot, f"{p['name']}: Begegnung mit {names} – bitte euer aktuelles Gebiet einstellen.")
+                    else:
+                        p["pending_enc"] = None
                     return {}
                 ev["label"] = p["here"]
                 ev["from_here"] = True
@@ -734,7 +739,12 @@ class Run:
             self.log(slot, f"Manuell eingetragen: {ar[slot]['name']} in {ar['name']}.")
         elif t == "here" and slot in self.s["players"]:
             lab = act.get("label")
-            self.s["players"][slot]["here"] = int(lab) if lab not in (None, "") else None
+            pl = self.s["players"][slot]
+            pl["here"] = int(lab) if lab not in (None, "") else None
+            pend = pl.get("pending_enc")
+            if pl["here"] is not None and pend and pl.get("battle") is not False:
+                pl["pending_enc"] = None     # laufende Begegnung jetzt mit dem gewählten Gebiet auswerten
+                self.apply(pl["name"], pend)
         elif t == "rename" and slot in self.s["players"]:
             self.s["players"][slot]["name"] = act["name"][:24]
         return {}
