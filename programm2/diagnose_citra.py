@@ -345,14 +345,115 @@ def part_hp(rpc, hp_text, species):
     log(f"  {n} Stellen")
 
 
+ORT_REGIONS = ((0x00100000, 0x00A00000), (0x08000000, 0x09000000))
+
+
+def part_ort(place):
+    """Gebiets-Diagnose: Speicher-Schnappschuss am aktuellen Ort speichern und alle Schnappschüsse vergleichen."""
+    import array
+    import json
+    import zlib
+    log(f"== Ort-Diagnose: „{place}“ ==")
+    rpc = CitraRPC()
+    v = rpc.detect_version()
+    if not v:
+        log("  Azahar antwortet nicht – RPC-Server an?"); return
+    rpc.select_game()
+    snap = bytearray()
+    t0 = time.time()
+    for lo, hi in ORT_REGIONS:
+        for base in range(lo, hi, 0x10000):
+            try:
+                buf = rpc.read(base, 0x10000)
+            except OSError:
+                buf = None
+            snap += buf if buf and len(buf) == 0x10000 else bytes(0x10000)
+    log(f"  {len(snap) // (1 << 20)} MB gelesen in {time.time() - t0:.1f} s")
+    d = os.path.join(OUT_DIR, "ort_diagnose")
+    os.makedirs(d, exist_ok=True)
+    fn = os.path.join(d, f"ort_{int(time.time())}.bin")
+    open(fn, "wb").write(zlib.compress(bytes(snap), 1))
+    meta_fn = os.path.join(d, "orte.json")
+    try:
+        meta = json.load(open(meta_fn, encoding="utf-8"))
+    except Exception:
+        meta = []
+    meta.append({"file": os.path.basename(fn), "place": place, "t": time.time()})
+    json.dump(meta, open(meta_fn, "w", encoding="utf-8"), ensure_ascii=False)
+    places = sorted({m["place"].strip().lower() for m in meta})
+    log(f"  gespeichert ({len(meta)} Schnappschüsse, {len(places)} verschiedene Orte)")
+    if len(places) < 2:
+        log("  Für den Vergleich noch an einem ANDEREN Ort nochmal ausführen."); return
+    # Vergleichen: 16-Bit-Werte, die an gleichen Orten gleich und an verschiedenen Orten verschieden sind
+    snaps = []
+    for m in meta[-8:]:
+        try:
+            raw = zlib.decompress(open(os.path.join(d, m["file"]), "rb").read())
+        except Exception:
+            continue
+        snaps.append((m["place"].strip().lower(), array.array("H", raw)))
+    n = min(len(a) for _p, a in snaps)
+    groups = {}
+    for p, a in snaps:
+        groups.setdefault(p, []).append(a)
+    keys = list(groups)
+    first = [groups[k][0] for k in keys]
+    cands = []
+    t0 = time.time()
+    B = 2048
+    mv = [memoryview(a).cast("B") for a in first]
+    todo = []
+    for b0 in range(0, n, B):
+        seg = [m[2 * b0:2 * min(n, b0 + B)] for m in mv]
+        if any(x != seg[0] for x in seg[1:]):
+            todo.extend(range(b0, min(n, b0 + B)))
+    for i in todo:
+        vals = [a[i] for a in first]
+        if len(set(vals)) != len(vals) or max(vals) > 4000:
+            continue
+        if any(a[i] != groups[k][0][i] for k in keys for a in groups[k][1:]):
+            continue
+        cands.append(i)
+        if len(cands) > 20000:
+            break
+    log(f"  Vergleich: {len(cands)} Kandidaten in {time.time() - t0:.1f} s")
+    off = []
+    for lo, hi in ORT_REGIONS:
+        off.append((lo, (hi - lo) // 2))
+    def addr(i):
+        for lo, cnt in off:
+            if i < cnt:
+                return lo + 2 * i
+            i -= cnt
+        return 0
+    # zuerst die mit kleinen, „ortsartigen“ Werten zeigen
+    cands.sort(key=lambda i: max(a[i] for a in first))
+    log("  Adresse  | " + " | ".join(keys))
+    for i in cands[:150]:
+        log(f"  {addr(i):08X} | " + " | ".join(str(groups[k][0][i]) for k in keys))
+
+
 def main():
     log(f"Diagnose Citra · {time.strftime('%Y-%m-%d %H:%M:%S')} · Python {sys.version.split()[0]} · {sys.platform}")
     mode = (sys.argv[1] if len(sys.argv) > 1 else "").strip()
     if not mode and sys.stdin and sys.stdin.isatty():
         print("Wo steht deine Spielfigur gerade?\n  1 = im Freien (kein Kampf)\n  2 = in einem wilden Kampf\n"
-              "  3 = in einer Horde\n  4 = in einem Trainerkampf")
+              "  3 = in einer Horde\n  4 = in einem Trainerkampf\n  5 = Ort-Diagnose (Gebietserkennung)")
         mode = input("Zahl eingeben und Enter: ").strip()
     log(f"Situation: {mode or '?'}")
+    if mode == "5":
+        place = input("Wo stehst du genau? (z. B. Route 4 oder Illumina City): ").strip() if sys.stdin and sys.stdin.isatty() else "?"
+        try:
+            part_ort(place or "?")
+        except Exception as e:
+            log(f"  Fehler Ort-Diagnose: {e!r}")
+        path = os.path.join(OUT_DIR, "diagnose_citra.txt")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\n".join(LOG) + "\n\n")
+        print(f"\nGespeichert in: {path}")
+        if sys.stdin and sys.stdin.isatty():
+            input("Enter zum Beenden …")
+        return
     hp_text = ""
     if mode in ("2", "3", "4") and sys.stdin and sys.stdin.isatty():
         hp_text = input("KP deines Pokémon im Kampf, z. B. 7/16 (leer = überspringen): ").strip()

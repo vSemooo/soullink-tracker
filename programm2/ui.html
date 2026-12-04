@@ -200,7 +200,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let G={species:[],locations:[]},S=null,RUNS={manage:false,archived:[]};
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-let page=store.get('v2_page','team'),filter='alle',openRow=null,bankOpen=null;
+let page=store.get('v2_page','team'),filter='alle',openRow=null,bankOpen=null,teamOpen=null;
 let DV=Object.assign({wesen:true,iv:true,ev:true,wert:true,att:false,evo:true,extra:false},store.get('v2_detail',{}));
 
 /* ---------- Grundlagen ---------- */
@@ -311,9 +311,12 @@ function renderTeam(){
   const rows=teamRows();
   h+=`<h2 class="sec"><span>Team${S.solo?'':' · Seelenband-Paare'}</span><span>${rows.length} / 6</span></h2>`;
   if(!rows.length)h+=`<div class="empty">Noch kein Team erkannt. Sobald der Tracker euer Spiel gefunden hat, erscheinen die Pokémon hier – paarweise nebeneinander.</div>`;
-  for(const r of rows){const c=colOf(r.a);
-    h+=`<div class="pair${S.solo?' solo':''}${r.a&&r.a.status==='tot'?' dead':''}" style="--c:${c}">${monSide('p1',r.l,false,r.ghostL)}
-      <div class="link"><div class="ch">⛓</div>${esc(r.a?r.a.name:r.an||'ohne Gebiet')}</div>${S.solo?'':monSide('p2',r.r,true,r.ghostR)}</div>`}
+  if(rows.length)h+=`<div class="sub" style="margin:-4px 0 8px">Auf ein Paar klicken für Details (Wesen, Werte, Entwicklung …).</div>`;
+  for(const r of rows){const c=colOf(r.a);const key=(r.l||r.r||{}).pid;const open=teamOpen===key;
+    h+=`<div class="pair${S.solo?' solo':''}${r.a&&r.a.status==='tot'?' dead':''}" style="--c:${c};cursor:pointer" data-trow="${key}">${monSide('p1',r.l,false,r.ghostL)}
+      <div class="link"><div class="ch">⛓</div>${esc(r.a?r.a.name:r.an||'ohne Gebiet')}</div>${S.solo?'':monSide('p2',r.r,true,r.ghostR)}</div>`;
+    if(open){const ms=S.solo?[['p1',r.l]]:[['p1',r.l],['p2',r.r]];
+      h+=`<div class="dgrid${S.solo?' solo':''}" style="margin:-2px 0 12px">${ms.map(([k,m])=>`<div>${m?monCard(m,S.players[k]?.cap?.cap):'<div class="empty">–</div>'}</div>`).join('')}</div>`}}
   $('main').innerHTML=h}
 function liveCard(k){const p=S.players[k];if(!p)return '';
   const e=p.enc_now,b=p.battle;const xy=['x','y'].includes(G.game);
@@ -488,6 +491,7 @@ document.addEventListener('click',ev=>{
   const d=ev.target.closest('[data-dlg]');if(d){document.querySelectorAll('.modal').forEach(m=>m.hidden=true);if(d.dataset.dlg)$('dlg_'+d.dataset.dlg).hidden=false;return}
   if(ev.target.classList.contains('modal')){ev.target.hidden=true;return}
   const pg=ev.target.closest('[data-page]');if(pg){page=pg.dataset.page;store.set('v2_page',page);openRow=null;render();$('main').scrollTop=0;return}
+  const tr=ev.target.closest('[data-trow]');if(tr){const k=+tr.dataset.trow;teamOpen=teamOpen===k?null:k;render();return}
   const br=ev.target.closest('[data-brow]');if(br){const k=+br.dataset.brow;bankOpen=bankOpen===k?null:k;render();return}
   const t=ev.target.closest('button');if(!t)return;const ds=t.dataset;
   if(ds.run==='new')runPost('/api/run_new',{});
