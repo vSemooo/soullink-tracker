@@ -157,7 +157,12 @@ class XYReader:
             return None
 
     def location(self):
-        z = self.zone()
+        # Im Kampf wird die Feld-Struktur umgebaut – dann das letzte Gebiet von vor dem Kampf nehmen
+        if self._battle is None:
+            z = self.zone()
+            if z is not None:
+                self._last_zone = z
+        z = getattr(self, "_last_zone", None)
         return {"map": z} if z is not None and self.map_label else None
 
     def label_for_zone(self, zone):
