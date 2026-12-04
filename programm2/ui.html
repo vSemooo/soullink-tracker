@@ -319,19 +319,15 @@ function renderTeam(){
       h+=`<div class="dgrid${S.solo?' solo':''}" style="margin:-2px 0 12px">${ms.map(([k,m])=>`<div>${m?monCard(m,S.players[k]?.cap?.cap):'<div class="empty">–</div>'}</div>`).join('')}</div>`}}
   $('main').innerHTML=h}
 function liveCard(k){const p=S.players[k];if(!p)return '';
-  const e=p.enc_now,b=p.battle;const xy=['x','y'].includes(G.game);
-  let h='';
+  // Nur anzeigen, wenn die Begegnung gefangen werden darf (bzw. Shiny). Sonst nichts – außer das Gebiet
+  // ist bei X/Y unbekannt, dann die Auswahl von Hand.
+  const e=p.enc_now;const xy=['x','y'].includes(G.game);let h='';
   if(e&&(e.kind==='ja'||e.kind==='shiny')){const gold=e.kind==='shiny';
     h=`<div class="card live${gold?' gold':''}"><div class="k">● ${esc(p.name)} · ${gold?'Shiny!':'Wilder Kampf'}</div>
       <div class="big"><div class="pic">${img(e.species)}</div><div><div class="nm">${esc(e.name)}</div><div class="sub">Lv. ${esc(e.level)} · ${esc(e.area)}</div></div></div>
       <div class="verdict">✓ ${esc(e.text)}</div>${e.tip?`<div class="sub" style="margin-top:8px">${esc(e.tip)}</div>`:''}</div>`}
-  else if(b&&b.mons&&b.mons.length){const m=b.mons[0];
-    h=`<div class="card live idle"><div class="k">● ${esc(p.name)} · Kampf</div><div class="big"><div class="pic">${img(m.species)}</div><div><div class="nm">${esc(spName(m.species))}</div><div class="sub">Lv. ${esc(m.level)}${b.label!=null?' · '+esc(locName(b.label)):''}</div></div></div></div>`}
-  else h=`<div class="card live idle"><div class="k">${esc(p.name)} · ${online(p)?'kein Kampf':'offline'}</div><div class="sub" style="margin-top:6px">${p.label!=null&&!xy?'Ort: '+esc(locName(p.label)):''}</div>`+
-    (xy?'':'')+'</div>';
-  if(xy&&p.label!=null){h=h.replace(/<\/div>$/,'')+`<div class="here"><label>Gebiet (automatisch)</label><b>${esc(locName(p.label))}</b></div></div>`}
-  else if(xy){const here=p.here;
-    h=h.replace(/<\/div>$/,'')+`<div class="here"><label>Gebiet (von Hand)</label><input type="search" data-hq="${k}" placeholder="Gebiet suchen …"><select data-here="${k}"><option value="">– Gebiet wählen –</option>${encOpts(here)}</select>${here==null?`<span class="sub" style="color:var(--warn)">${b&&b.mons&&b.mons.length?'Gebiet wählen – dann siehst du sofort, ob du fangen darfst.':'Ohne Gebiet zählt der Tracker keine Begegnung.'}</span>`:''}</div></div>`}
+  if(xy&&p.label==null&&online(p)){const here=p.here;const b=p.battle;
+    h+=`<div class="card"><div class="here" style="margin-top:0"><label>${esc(p.name)} · Gebiet (von Hand)</label><input type="search" data-hq="${k}" placeholder="Gebiet suchen …"><select data-here="${k}"><option value="">– Gebiet wählen –</option>${encOpts(here)}</select>${here==null?`<span class="sub" style="color:var(--warn)">${b&&b.mons&&b.mons.length?'Gebiet wählen – dann siehst du sofort, ob du fangen darfst.':'Gebiet wird gerade nicht erkannt – bitte von Hand wählen.'}</span>`:''}</div></div>`}
   return h}
 function encOpts(sel){const ids=(G.enc_locations&&G.enc_locations.length?G.enc_locations:locList().map(x=>x[0]));
   const extra=locList().filter(([i])=>!ids.includes(i));
