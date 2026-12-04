@@ -559,7 +559,7 @@ def save_settings(cfg):
 
 
 def main():
-    if len(sys.argv) == 1 or set(sys.argv[1:]) <= {"--fenster", "--kein-browser"}:
+    if len(sys.argv) == 1 or set(sys.argv[1:]) <= {"--fenster", "--kein-browser", "--browser"}:
         import launcher
         launcher.run()
         return

@@ -1,4 +1,4 @@
-"""Startfenster (im Browser) für den Soul-Link-Tracker: anklicken statt Kommandozeile."""
+"""Startfenster für den Soul-Link-Tracker (Version 2): Konsole → Spiel → Spielweise."""
 import json
 import os
 import socket
@@ -46,6 +46,30 @@ def start_session(cfg):
         return str(e)
 
 
+_EMU_CACHE = {"t": 0, "v": {}}
+
+
+def detect_emus():
+    """Welche Emulatoren laufen gerade (für das Startfenster)? Höchstens alle 2 s neu prüfen."""
+    if time.time() - _EMU_CACHE["t"] < 2:
+        return _EMU_CACHE["v"]
+    out = {"ds": {"running": False}, "3ds": {"running": False}}
+    try:
+        import memreader
+        out["ds"]["running"] = bool(memreader.find_emulator_pids(None))
+    except Exception:
+        pass
+    try:
+        from azahar import AzaharRPC, TITLES
+        rpc = AzaharRPC(timeout=0.25)
+        rpc.connect()
+        out["3ds"] = {"running": True, "game": TITLES.get(rpc.title)}
+    except Exception:
+        pass
+    _EMU_CACHE.update(t=time.time(), v=out)
+    return out
+
+
 def public_settings(cfg):
     return {k: cfg.get(k, "") for k in ("mode", "name", "code", "host", "port", "rom_name", "autostart", "values", "game")}
 
@@ -71,6 +95,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(page)))
             self.end_headers()
             self.wfile.write(page)
+        elif self.path.startswith("/api/emus"):
+            self._json(detect_emus())
         elif self.path.startswith("/api/state"):
             s = STATE["session"]
             from urllib.parse import urlparse, parse_qs
@@ -136,10 +162,10 @@ class Handler(BaseHTTPRequestHandler):
             cfg = sl.load_settings()
             if body.get("values") in ("original", "custom"):
                 cfg["values"] = body["values"]
-            if body.get("game") in ("platin", "b2"):
+            if body.get("game") in sl.GAMEDATAS:
                 cfg["game"] = body["game"]
-            if cfg.get("game") not in ("platin", "b2"):
-                return self._json({"error": "Bitte das Spiel auswählen: Platin oder Schwarz 2."})
+            if cfg.get("game") not in sl.GAMEDATAS:
+                return self._json({"error": "Bitte das Spiel auswählen."})
             for k in ("mode", "name", "code", "host", "autostart"):
                 if k in body:
                     cfg[k] = body[k]
@@ -163,7 +189,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 if body.get("mode") in ("host", "join", "solo"):
                     cfg["mode"] = body["mode"]
-                if body.get("game") in ("platin", "b2"):
+                if body.get("game") in sl.GAMEDATAS:
                     cfg["game"] = body["game"]
             try:
                 if self.path == "/api/new_run":
@@ -193,7 +219,8 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"error": "nicht gefunden"}, 404)
 
 
-def run():
+def serve():
+    """Startfenster-Server starten (im Hintergrund). Gibt die Adresse zurück oder None."""
     srv = None
     for port in range(8766, 8776):
         try:
@@ -202,15 +229,67 @@ def run():
         except OSError:
             continue
     if srv is None:
-        print("Kein freier Port für das Startfenster gefunden.")
-        return
+        return None
     url = f"http://localhost:{srv.server_address[1]}"
     log(f"Startfenster: {url}")
     cfg = sl.load_settings()
-    if cfg.get("autostart") and cfg.get("mode") and cfg.get("name"):
+    if cfg.get("autostart") and cfg.get("mode") and cfg.get("name") and cfg.get("game") in sl.GAMEDATAS:
         log("Automatischer Start mit gespeicherten Einstellungen …")
         start_session(cfg)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return url
+
+
+def open_webview(url):
+    """Eigenes Fenster mit pywebview. True, wenn es lief (und jetzt geschlossen wurde)."""
+    try:
+        import webview      # Windows: Edge WebView2
+        webview.create_window("SoulLink Tracker", url, width=1320, height=860, min_size=(900, 600),
+                              background_color="#0b0d14")
+        webview.start()     # blockiert, bis das Fenster zu ist
+        return True
+    except Exception as e:
+        log(f"Eigenes Fenster (pywebview) nicht verfügbar ({e.__class__.__name__}) – nehme Edge-App-Fenster.")
+        return False
+
+
+def open_app_window(url):
+    """Edge/Chrome im App-Modus: eigenes Fenster ohne Adressleiste. True, wenn es lief und geschlossen wurde."""
+    import shutil
+    import subprocess
+    cands = []
+    for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles"), os.environ.get("LOCALAPPDATA")):
+        if base:
+            cands += [os.path.join(base, "Microsoft", "Edge", "Application", "msedge.exe"),
+                      os.path.join(base, "Google", "Chrome", "Application", "chrome.exe")]
+    cands += [shutil.which("msedge") or "", shutil.which("chrome") or "", shutil.which("google-chrome") or ""]
+    exe = next((c for c in cands if c and os.path.isfile(c)), None)
+    if not exe:
+        return False
+    prof = os.path.join(sl.APP_DIR, ".tracker_fenster")
+    try:
+        log("Öffne Tracker-Fenster …")
+        t0 = time.time()
+        subprocess.run([exe, f"--app={url}", f"--user-data-dir={prof}", "--window-size=1320,860",
+                        "--no-first-run", "--no-default-browser-check", "--disable-features=Translate"])
+        return time.time() - t0 > 5      # sofort beendet = hat nicht geklappt
+    except Exception as e:
+        log(f"App-Fenster ging nicht ({e}) – öffne im Browser.")
+        return False
+
+
+def run():
+    url = serve()
+    if url is None:
+        print("Kein freier Port für das Startfenster gefunden.")
+        return
+    window = "--browser" not in sys.argv and "--kein-browser" not in sys.argv
+    if window and open_webview(url):
+        os._exit(0)
+    if window and open_app_window(url):
+        os._exit(0)
     if "--kein-browser" not in sys.argv:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
     print("Dieses Fenster offen lassen, solange ihr spielt. Schließen beendet den Tracker.")
-    srv.serve_forever()
+    while True:
+        time.sleep(3600)
