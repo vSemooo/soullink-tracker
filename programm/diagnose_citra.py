@@ -18,6 +18,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pkm6  # noqa: E402
+HERE = os.path.dirname(os.path.abspath(__file__))
 
 OUT_DIR = os.environ.get("SOULLINK_APP_DIR") or os.path.dirname(
     os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
@@ -371,7 +372,7 @@ def part_ort(place):
     log(f"  {len(snap) // (1 << 20)} MB gelesen in {time.time() - t0:.1f} s")
     d = os.path.join(OUT_DIR, "ort_diagnose")
     os.makedirs(d, exist_ok=True)
-    fn = os.path.join(d, f"ort_{int(time.time())}.bin")
+    fn = os.path.join(d, f"ort_{int(time.time() * 1000)}.bin")
     open(fn, "wb").write(zlib.compress(bytes(snap), 1))
     meta_fn = os.path.join(d, "orte.json")
     try:
@@ -409,13 +410,11 @@ def part_ort(place):
             todo.extend(range(b0, min(n, b0 + B)))
     for i in todo:
         vals = [a[i] for a in first]
-        if len(set(vals)) != len(vals) or max(vals) > 4000:
-            continue
+        if len(set(vals)) != len(vals) or max(vals) > 2000 or min(vals) < 2:
+            continue            # 0/1 sind Schalter, keine Ortsnummern
         if any(a[i] != groups[k][0][i] for k in keys for a in groups[k][1:]):
             continue
         cands.append(i)
-        if len(cands) > 20000:
-            break
     log(f"  Vergleich: {len(cands)} Kandidaten in {time.time() - t0:.1f} s")
     off = []
     for lo, hi in ORT_REGIONS:
@@ -426,10 +425,23 @@ def part_ort(place):
                 return lo + 2 * i
             i -= cnt
         return 0
-    # zuerst die mit kleinen, „ortsartigen“ Werten zeigen
-    cands.sort(key=lambda i: max(a[i] for a in first))
+    # Ortsnummern der eingetippten Namen (wie im Fangort) – passende Kandidaten zuerst
+    ids = {}
+    for fn2 in (os.path.join(HERE, "..", "programm2", "gamedata_xy_de.json"), os.path.join(HERE, "gamedata_xy_de.json")):
+        try:
+            locs = json.load(open(fn2, encoding="utf-8"))["locations"]
+            for k in keys:
+                ids[k] = {i for i, nme in enumerate(locs) if (nme or "").strip().lower() == k}
+            break
+        except Exception:
+            pass
+    log("  Ortsnummern laut Fangort-Liste: " + ", ".join(f"{k}={sorted(v)}" for k, v in ids.items()))
+    hit = [i for i in cands if ids and all(groups[k][0][i] in ids.get(k, ()) for k in keys)]
+    rest = [i for i in cands if i not in set(hit)]
     log("  Adresse  | " + " | ".join(keys))
-    for i in cands[:150]:
+    for i in hit[:60]:
+        log(f"  {addr(i):08X} | " + " | ".join(str(groups[k][0][i]) for k in keys) + "   ← passt zur Fangort-Nummer")
+    for i in rest[:150]:
         log(f"  {addr(i):08X} | " + " | ".join(str(groups[k][0][i]) for k in keys))
 
 
