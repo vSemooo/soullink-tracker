@@ -560,17 +560,43 @@ def part_zone_live(seconds=60):
         time.sleep(0.05)
 
 
+def part_kampf_ort(where):
+    """Wilder Kampf: ganzen Spiel-Speicher sichern, um den Kampf-Ort zu finden (Vergleich mehrerer Routen)."""
+    import zlib
+    log(f"== Kampf-Ort: Speicher sichern ({where}) ==")
+    rpc = _rpc_game()
+    if not rpc:
+        return
+    mem = bytearray()
+    for base in range(0x08000000, 0x09000000, 0x10000):
+        try:
+            buf = rpc.read(base, 0x10000)
+        except OSError:
+            buf = None
+        mem += buf if buf and len(buf) == 0x10000 else bytes(0x10000)
+    d = os.path.join(OUT_DIR, "ort_diagnose")
+    os.makedirs(d, exist_ok=True)
+    safe = "".join(c if c.isalnum() else "_" for c in where)[:30] or "ort"
+    fn = os.path.join(d, f"kampf_{safe}_{time.strftime('%H%M%S')}.bin.z")
+    with open(fn, "wb") as f:
+        f.write(zlib.compress(bytes(mem), 6))
+    log(f"  gespeichert: {fn} ({os.path.getsize(fn) // 1024} KB)")
+    print(f"\nGespeichert: {fn}")
+
+
 def main():
     log(f"Diagnose Citra · {time.strftime('%Y-%m-%d %H:%M:%S')} · Python {sys.version.split()[0]} · {sys.platform}")
     mode = (sys.argv[1] if len(sys.argv) > 1 else "").strip()
     if not mode and sys.stdin and sys.stdin.isatty():
         print("Wo steht deine Spielfigur gerade?\n  1 = im Freien (kein Kampf)\n  2 = in einem wilden Kampf\n"
-              "  3 = in einer Horde\n  4 = in einem Trainerkampf\n  5 = Ort-Diagnose (Gebietserkennung)\n  6 = Zonentabelle aus RomFS-Dump suchen\n  7 = Geld/Orden finden\n  8 = Gebietswechsel live messen")
+              "  3 = in einer Horde\n  4 = in einem Trainerkampf\n  5 = Ort-Diagnose (Gebietserkennung)\n  6 = Zonentabelle aus RomFS-Dump suchen\n  7 = Geld/Orden finden\n  8 = Gebietswechsel live messen\n  9 = Kampf-Ort sichern (in einem wilden Kampf)")
         mode = input("Zahl eingeben und Enter: ").strip()
     log(f"Situation: {mode or '?'}")
-    if mode in ("7", "8"):
+    if mode in ("7", "8", "9"):
         try:
-            if mode == "7":
+            if mode == "9":
+                part_kampf_ort(input("Auf welcher Route / in welchem Gebiet bist du? ").strip())
+            elif mode == "7":
                 money = int(input("Wie viel Geld hast du gerade (Zahl, ohne Punkt)? ").strip().replace(".", ""))
                 badges = input("Wie viele Orden hast du? ").strip()
                 part_geld(money, badges)
