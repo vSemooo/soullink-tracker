@@ -69,6 +69,11 @@ h2.sec:first-child{margin-top:0}
 .badges button.bd.h,.badges span.h{background:linear-gradient(90deg,var(--gold) 50%,transparent 50%);border-color:var(--gold)}
 .duobar{display:flex;align-items:center;gap:18px;margin-bottom:14px;font-size:12px;color:var(--mute)}.duobar b{color:#fff;font-size:15px}
 .duobar .badges span,.duobar .badges button.bd{width:18px;height:18px}
+.badges .bi,.badges button.bd.bi,.duobar .badges .bi{width:24px;height:24px;border:0;border-radius:0;background:none;padding:0;display:grid;place-items:center;position:relative}
+.duobar .badges{gap:7px}.duobar .badges .bi{width:32px;height:32px}.badges .bi img{max-width:100%;max-height:100%}
+.badges .bi.m img{opacity:.3;filter:grayscale(1) brightness(.75)}.badges .bi.h img{opacity:.55;filter:saturate(.5)}
+.badges .bi.h:after{content:"";position:absolute;right:-1px;bottom:-1px;width:8px;height:8px;border-radius:50%;background:var(--gold);border:2px solid var(--card)}
+.badges button.bd.bi:hover img{opacity:1;filter:none}
 .vlist{margin-top:10px;display:grid;gap:4px;font-size:12px;background:#24131a;border:1px solid #5a2230;border-radius:9px;padding:8px 10px}
 .vlist em{color:var(--mute);font-style:normal}
 .chal{margin-top:8px;font-size:12px;color:var(--warn);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -282,7 +287,7 @@ function playerCard(k){const p=S.players[k];
   const v=p.violations||[];const cap=p.cap;
   const nb=cap?cap.badges:0;const other=S.players[k==='p1'?'p2':'p1'];const ob=other&&other.cap?other.cap.badges:nb;
   const manual=['x','y'].includes(G.game)&&!(cap&&cap.auto);
-  const badges=cap?`<div class="badges${manual?' man':''}" title="${manual?'Orden: zum Eintragen anklicken':nb+' Orden'}">${Array.from({length:8},(_,i)=>manual?`<button class="bd${i<nb?' g':''}" data-badge="${k}|${i+1===nb?i:i+1}" aria-label="${i+1} Orden"></button>`:`<span class="${i<nb?'g':''}"></span>`).join('')}</div>`:'';
+  const badges=cap?`<div class="badges${manual?' man':''}" title="${manual?'Orden: zum Eintragen anklicken':nb+' Orden'}">${Array.from({length:8},(_,i)=>{const bi=BADGE_SET[G.game]?(i<nb?' bi':' bi m'):'';return manual?`<button class="bd${i<nb?' g':''}${bi}" data-badge="${k}|${i+1===nb?i:i+1}" aria-label="${i+1} Orden">${bimg(i,i<nb)}</button>`:`<span class="${i<nb?'g':''}${bi}">${bimg(i,i<nb)}</span>`}).join('')}</div>`:'';
   const role=S.solo?'':k==='p1'?'Host':'Partner';
   return `<div class="pl"><h3><span class="dot ${online(p)?'on':''}"></span>${esc(p.name)} <small>${role}</small>
     ${v.length?`<button class="tag warn" data-vio="${k}">⚠ ${v.length===1?esc(v[0].t||v[0]):v.length+' Regelverstöße'}</button>`:`<span class="tag ok">Alles regelkonform</span>`}</h3>
@@ -290,6 +295,9 @@ function playerCard(k){const p=S.players[k];
     ${v.length>1||openVio===k?`<div class="vlist">${v.map(x=>`<div><b>${esc(x.t||x)}</b>${x.tip?` <em>→ ${esc(x.tip)}</em>`:''}</div>`).join('')}</div>`:''}
     ${p.challenge===false?`<div class="chal">⏳ Challenge startet mit der ersten wilden Begegnung <button class="btn" data-startch="${k}">Jetzt starten</button></div>`:''}</div>`}
 let openVio=null;
+// Orden-Bilder werden wie die Pokémon-Bilder live von PokeAPI/sprites geladen (nicht im Repo)
+const BADGE_SET={x:43,y:43};   // Kalos-Orden: badges/43.png … 50.png
+function bimg(i,st){const b=BADGE_SET[G.game];return b?`<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges/${b+i}.png" alt="${i+1}. Orden" loading="lazy">`:''}
 function duoBar(){
   // Soul Link: Orden und Level-Cap einmal über beiden Spielern (Cap = der kleinere, halb = nur einer hat ihn)
   const ps=['p1','p2'].map(k=>S.players[k]).filter(p=>p&&p.cap);if(!ps.length)return '';
@@ -298,7 +306,8 @@ function duoBar(){
   const who=ps.filter(p=>p.cap.badges===hi).map(p=>p.name).join(' & ');
   const dots=Array.from({length:8},(_,i)=>{const cls=i<lo?'g':i<hi?'h':'';
     const tip=i<lo?`${i+1}. Orden – beide`:i<hi?`${i+1}. Orden – bisher nur ${who}`:`${i+1}. Orden`;
-    return manual?`<button class="bd ${cls}" data-badge="all|${i+1===lo&&lo===hi?i:i+1}" title="${esc(tip)} (klicken zum Eintragen)"></button>`:`<span class="${cls}" title="${esc(tip)}"></span>`}).join('');
+    const bi=BADGE_SET[G.game]?(cls==='g'?' bi':cls==='h'?' bi h':' bi m'):'';const im=bimg(i,!!cls);
+    return manual?`<button class="bd ${cls}${bi}" data-badge="all|${i+1===lo&&lo===hi?i:i+1}" title="${esc(tip)} (klicken zum Eintragen)">${im}</button>`:`<span class="${cls}${bi}" title="${esc(tip)}">${im}</span>`}).join('');
   return `<div class="pl duobar"><div class="badges${manual?' man':''}">${dots}</div><span>Level-Cap <b>${esc(cp.cap.cap)}</b></span><span class="sub">${esc(lo<8?'nächster Kampf: '+(lo+1)+'. Arena':cp.cap.next)}</span></div>`}
 function monSide(k,m,right,extraTag){if(!m)return `<div class="mon${right?' r':''}"><div class="info ghost">${extraTag||'–'}</div></div>`;
   if(m.is_egg)return `<div class="mon${right?' r':''}"><div class="pic" style="font-size:28px">🥚</div><div class="info"><div class="n">Ei</div><div class="l">ungeschlüpft</div></div></div>`;
