@@ -287,7 +287,7 @@ function playerCard(k){const p=S.players[k];
   const v=p.violations||[];const cap=p.cap;
   const nb=cap?cap.badges:0;const other=S.players[k==='p1'?'p2':'p1'];const ob=other&&other.cap?other.cap.badges:nb;
   const manual=['x','y'].includes(G.game)&&!(cap&&cap.auto);
-  const badges=cap?`<div class="badges${manual?' man':''}" title="${manual?'Orden: zum Eintragen anklicken':nb+' Orden'}">${Array.from({length:8},(_,i)=>{const bi=BADGE_SET[G.game]?(i<nb?' bi':' bi m'):'';return manual?`<button class="bd${i<nb?' g':''}${bi}" data-badge="${k}|${i+1===nb?i:i+1}" aria-label="${i+1} Orden">${bimg(i,i<nb)}</button>`:`<span class="${i<nb?'g':''}${bi}">${bimg(i,i<nb)}</span>`}).join('')}</div>`:'';
+  const badges=cap?`<div class="badges${manual?' man':''}" title="${manual?'Orden: zum Eintragen anklicken':nb+' Orden'}">${Array.from({length:8},(_,i)=>{const bi=BADGE_SET[G.game||'platin']?(i<nb?' bi':' bi m'):'';return manual?`<button class="bd${i<nb?' g':''}${bi}" data-badge="${k}|${i+1===nb?i:i+1}" aria-label="${i+1} Orden">${bimg(i,i<nb)}</button>`:`<span class="${i<nb?'g':''}${bi}">${bimg(i,i<nb)}</span>`}).join('')}</div>`:'';
   const role=S.solo?'':k==='p1'?'Host':'Partner';
   return `<div class="pl"><h3><span class="dot ${online(p)?'on':''}"></span>${esc(p.name)} <small>${role}</small>
     ${v.length?`<button class="tag warn" data-vio="${k}">⚠ ${v.length===1?esc(v[0].t||v[0]):v.length+' Regelverstöße'}</button>`:`<span class="tag ok">Alles regelkonform</span>`}</h3>
@@ -296,8 +296,11 @@ function playerCard(k){const p=S.players[k];
     ${p.challenge===false?`<div class="chal">⏳ Challenge startet mit der ersten wilden Begegnung <button class="btn" data-startch="${k}">Jetzt starten</button></div>`:''}</div>`}
 let openVio=null;
 // Orden-Bilder werden wie die Pokémon-Bilder live von PokeAPI/sprites geladen (nicht im Repo)
-const BADGE_SET={x:43,y:43};   // Kalos-Orden: badges/43.png … 50.png
-function bimg(i,st){const b=BADGE_SET[G.game];return b?`<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges/${b+i}.png" alt="${i+1}. Orden" loading="lazy">`:''}
+const KALOS=[43,44,45,46,47,48,49,50];
+const BADGE_SET={platin:[25,26,27,28,29,30,31,32],   // Sinnoh
+  b2:[34,35,36,37,38,39,41,42],                          // Basis, Toxin, Käfer, Blitz, Beben, Jet, Legenden, Wellen
+  x:KALOS,y:KALOS};
+function bimg(i,st){const b=BADGE_SET[G.game||'platin'];return b?`<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges/${b[i]}.png" alt="${i+1}. Orden" loading="lazy">`:''}
 function duoBar(){
   // Soul Link: Orden und Level-Cap einmal über beiden Spielern (Cap = der kleinere, halb = nur einer hat ihn)
   const ps=['p1','p2'].map(k=>S.players[k]).filter(p=>p&&p.cap);if(!ps.length)return '';
@@ -306,7 +309,7 @@ function duoBar(){
   const who=ps.filter(p=>p.cap.badges===hi).map(p=>p.name).join(' & ');
   const dots=Array.from({length:8},(_,i)=>{const cls=i<lo?'g':i<hi?'h':'';
     const tip=i<lo?`${i+1}. Orden – beide`:i<hi?`${i+1}. Orden – bisher nur ${who}`:`${i+1}. Orden`;
-    const bi=BADGE_SET[G.game]?(cls==='g'?' bi':cls==='h'?' bi h':' bi m'):'';const im=bimg(i,!!cls);
+    const bi=BADGE_SET[G.game||'platin']?(cls==='g'?' bi':cls==='h'?' bi h':' bi m'):'';const im=bimg(i,!!cls);
     return manual?`<button class="bd ${cls}${bi}" data-badge="all|${i+1===lo&&lo===hi?i:i+1}" title="${esc(tip)} (klicken zum Eintragen)">${im}</button>`:`<span class="${cls}${bi}" title="${esc(tip)}">${im}</span>`}).join('');
   return `<div class="pl duobar"><div class="badges${manual?' man':''}">${dots}</div><span>Level-Cap <b>${esc(cp.cap.cap)}</b></span><span class="sub">${esc(lo<8?'nächster Kampf: '+(lo+1)+'. Arena':cp.cap.next)}</span></div>`}
 function monSide(k,m,right,extraTag){if(!m)return `<div class="mon${right?' r':''}"><div class="info ghost">${extraTag||'–'}</div></div>`;
