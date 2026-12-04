@@ -60,6 +60,8 @@ class CitraRPC:
             k = min(n, 32)
             part = self._read32(addr, k)
             if part is None or len(part) != k:
+                if part is not None:
+                    self.last_bad = f"Kopf ok, aber {len(part)} statt {k} Bytes Daten"
                 return None
             out += part; addr += k; n -= k
         return bytes(out)
@@ -89,10 +91,20 @@ def part_rpc():
         log(f"  keine Antwort ({e.__class__.__name__}) – Schnittstelle nicht aktiv")
         return None
     if code is None:
-        log(f"  Antwort ungültig – Rohdaten: {rpc.last_bad}")
-        log("  (Tipp: nur EINEN Emulator offen haben und dort ein Spiel laufen lassen)")
-        return None
-    log(f"  OK – Programmcode bei 0x00100000: {code.hex()}")
+        log(f"  Antwort ungültig – {rpc.last_bad or 'leer'}")
+        ok = False
+        for a in (0x08000000, 0x08CE1CF8, 0x14000000, 0x30000000):
+            rpc.last_bad = ""
+            try:
+                r = rpc.read(a, 16)
+            except (socket.timeout, OSError) as e:
+                r, rpc.last_bad = None, e.__class__.__name__
+            log(f"  Test {a:08X}: {r.hex() if r is not None else 'ungültig – ' + (rpc.last_bad or 'leer')}")
+            ok = ok or r is not None
+        if not ok:
+            return None
+    else:
+        log(f"  OK – Programmcode bei 0x00100000: {code.hex()}")
     t = time.time(); n = 0
     while time.time() - t < 1.0:
         rpc.read(0x08000000, 32); n += 1
@@ -192,6 +204,7 @@ def part_process(rpc):
                             f"(Bereich {a:X}+{off + p:X}, Verschiebung {host - party_guest[0]:X})")
                 for addr, m in find_pkms(chunk, a + off, pkm6.PARTY, limit=60):
                     total.append((name, addr, m))
+                    log(f"    Treffer in Bereich {a:X} ({s // (1024 * 1024)} MB) bei +{addr - a:X}")
         log(f"  {name}: Suche dauerte {time.time() - t0:.1f} s, {len(total) - n0} Treffer")
     log("== Teil 4: gültige Pokémon mit Team-Teil (Team, Kampf-Gegner …) ==")
     for name, addr, m in total[:80]:
