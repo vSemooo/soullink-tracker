@@ -210,8 +210,15 @@ def part_rpc():
         log(f"  16 MB gelesen in {time.time() - t0:.1f} s")
         log("  -- im Team-Format (260 Bytes, mit Level/KP) --")
         for addr, m in find_pkms(bytes(mem), 0x08000000, pkm6.PARTY, limit=40):
-            ok = 1 <= m.get("level", 0) <= 100 and 0 < (m.get("maxhp") or 0) < 1000
-            show_mon(f"  {addr:08X}{'' if ok else ' (Team-Teil unbrauchbar)'}:", m); found += 1
+            k = addr - 0x08000000
+            ext = pkm6._crypt(bytes(mem[k + 0x158:k + 0x158 + 28]), m["ec"])
+            lv, hp, mx = ext[4], *struct.unpack_from("<HH", ext, 8)
+            if 1 <= lv <= 100 and 0 < mx < 1000 and hp <= mx:
+                m["level"], m["hp"], m["maxhp"] = lv, hp, mx
+                show_mon(f"  {addr:08X} (Werte bei +158):", m)
+            else:
+                show_mon(f"  {addr:08X} (Werte bei +158 unbrauchbar):", m)
+            found += 1
             party_at.add(addr)
         log("  -- im Box-Format (232 Bytes) --")
         for addr, m in find_pkms(bytes(mem), 0x08000000, pkm6.STORED, limit=80):
