@@ -181,16 +181,24 @@ def part_rpc():
     while time.time() - t < 1.0:
         rpc.read(0x08000000, 32); n += 1
     log(f"  Geschwindigkeit: {n} Anfragen/s à 32 Bytes = {n * 32 // 1024} KB/s")
-    log("== Teil 2: bekannte Adressen ==")
-    for name, (addr, size, count) in KNOWN.items():
-        raw = rpc.read(addr, size * count)
-        if raw is None:
-            log(f"  {name} @ {addr:08X}: nicht lesbar"); continue
-        mons = [pkm6.decode(raw[i * size:(i + 1) * size], party=size == pkm6.PARTY) for i in range(count)]
-        ok = [m for m in mons if m]
-        log(f"  {name} @ {addr:08X}: {len(ok)} gültige Pokémon")
-        for m in ok[:6]:
-            show_mon("     ", m)
+    log("== Teil 2: Team 08CE1CE8 (Abstand 0x1E4) und Box 1 08C861B8 ==")
+    raw = rpc.read(0x08CE1CE8, 6 * 0x1E4)
+    for i in range(6 if raw else 0):
+        e = raw[i * 0x1E4:(i + 1) * 0x1E4]
+        m = pkm6.decode(e, party=False)
+        if not m:
+            continue
+        show_mon(f"  Team {i + 1}:", m)
+        dec = pkm6._crypt(e[pkm6.STORED:pkm6.PARTY], m["ec"])
+        for tag, x in (("roh", e[pkm6.STORED:pkm6.PARTY]), ("entschl.", dec)):
+            lv, hp, mx = x[4], *struct.unpack_from("<HH", x, 8)
+            log(f"     Zusatz {tag}: Lv {lv} KP {hp}/{mx} | {x.hex()}")
+        log(f"     Rest 0x104–0x1E4: {e[pkm6.PARTY:].hex()}")
+    raw = rpc.read(0x08C861B8, 30 * pkm6.STORED)
+    for i in range(30 if raw else 0):
+        m = pkm6.decode(raw[i * pkm6.STORED:(i + 1) * pkm6.STORED], party=False)
+        if m:
+            show_mon(f"  Box 1 Platz {i + 1}:", m)
     if rpc.chunk >= 1024:
         log("== Teil 2b: Suche im Spiel-Speicher 08000000–09000000 über die Schnittstelle ==")
         t0, found = time.time(), 0
