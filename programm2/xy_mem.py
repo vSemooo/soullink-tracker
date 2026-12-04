@@ -75,11 +75,12 @@ class XYReader:
         raw = self.read(addr, 6 * SLOT)
         mons = []
         for i in range(6):
+            # Die Plätze sind nicht lückenlos belegt (Diagnose: 3. Pokémon stand auf Platz 6) -> alle prüfen
             m = decode_slot(raw[i * SLOT:(i + 1) * SLOT])
-            if not m:
-                break
+            if not m or any(x["pid"] == m["pid"] for x in mons):
+                continue
             if mons and m["otid"] != mons[0]["otid"]:
-                break
+                continue
             mons.append(m)
         return mons or None
 
