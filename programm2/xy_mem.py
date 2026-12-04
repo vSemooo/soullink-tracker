@@ -1,0 +1,275 @@
+"""Speicher-Auswertung für Pokémon X/Y (3DS, über Azahar) – gleiche Schnittstelle wie PlatinReader/B2Reader.
+
+Alles per Diagnose mit Pokémon Y (DE) in Azahar 2127.1 ermittelt (Dez. 2026):
+  Team       08CE1CE8, 6 Plätze im Abstand 0x1E4. Jeder Platz: 232 Bytes PK6 (verschlüsselt),
+             Level/KP/Werte (28 Bytes, mit der EC weiter verschlüsselt) liegen bei +0x158.
+  Box        08C861B8, 31 Boxen × 30 Plätze × 232 Bytes.
+  Kampf      Block mit Kopien des eigenen Teams (gleicher Aufbau, Abstand 0x1E4), Gegner ab +0x1748.
+             Liegt bisher immer bei 081FD458; wird nach dem Kampf gelöscht.
+  Wild/Trainer: Ein wildes Pokémon trägt im Kampf schon die Trainer-ID des Spielers,
+             Trainer-Pokémon eine fremde.
+"""
+import struct
+import time
+
+import pkm6
+
+PARTY_ADDR, SLOT = 0x08CE1CE8, 0x1E4
+EXT_OFF, EXT_LEN = 0x158, 28
+BOX_ADDR, NUM_BOXES, BOX_SLOTS = 0x08C861B8, 31, 30
+BATTLE_DEFAULT = 0x081FD458
+BATTLE_SCAN = (0x08100000, 0x08300000)
+ENEMY_OFF = 0x1748
+HEAP = (0x08000000, 0x09000000)
+
+BATTLE_TYPE_TRAINER = 1 << 0
+BATTLE_HORDE = 1 << 12          # nur hier verwendet: Horde (zählt nach euren Regeln nicht)
+
+
+def _ext(raw, ec):
+    """Level/KP/Werte aus den 28 Zusatz-Bytes (oder None, wenn unplausibel)."""
+    x = pkm6._crypt(raw, ec)
+    lv = x[4]
+    hp, mx = struct.unpack_from("<HH", x, 8)
+    if not (1 <= lv <= 100 and 0 < mx < 1000 and hp <= mx):
+        return None
+    return {"status": struct.unpack_from("<I", x, 0)[0], "level": lv, "hp": hp, "maxhp": mx,
+            "stats": [mx] + list(struct.unpack_from("<5H", x, 12))}
+
+
+def decode_slot(raw):
+    """Ein Team-/Kampfplatz (mind. EXT_OFF+EXT_LEN Bytes) -> Pokémon mit Level/KP, oder None."""
+    m = pkm6.decode(raw[:pkm6.STORED], party=False)
+    if not m:
+        return None
+    e = _ext(raw[EXT_OFF:EXT_OFF + EXT_LEN], m["ec"])
+    if not e:
+        return None
+    m.update(e)
+    return m
+
+
+class XYReader:
+    game = "y"
+    RESULT_INFERRED = True       # kein Ergebnis-Feld bekannt: Ausgang aus KP / neuem Pokémon ableiten
+    FIELD_DELAY = 25.0           # so lange nach dem Kampf „noch nicht im Freien“ (Pokédex, Spitzname …)
+
+    def __init__(self, read, game="y"):
+        self.read = read
+        self.game = game
+        self._party_addr = PARTY_ADDR
+        self._battle = None
+        self._battle_scan = float("-inf")
+        self._battle_gone = float("-inf")
+        self._otid = None
+        self._live = {}
+
+    # ---------- Grunddaten ----------
+    def valid(self):
+        return bool(self.party())
+
+    def save_base(self):
+        return self._party_addr if self.party() is not None else None
+
+    def _read_party_at(self, addr):
+        raw = self.read(addr, 6 * SLOT)
+        mons = []
+        for i in range(6):
+            m = decode_slot(raw[i * SLOT:(i + 1) * SLOT])
+            if not m:
+                break
+            if mons and m["otid"] != mons[0]["otid"]:
+                break
+            mons.append(m)
+        return mons or None
+
+    def party(self):
+        try:
+            mons = self._read_party_at(self._party_addr)
+        except OSError:
+            raise
+        if mons:
+            self._otid = mons[0]["otid"]
+            return mons
+        found = self._find_party()
+        if found:
+            self._party_addr = found
+            mons = self._read_party_at(found)
+            if mons:
+                self._otid = mons[0]["otid"]
+            return mons
+        return None
+
+    def _find_party(self):
+        """Notfall: Team woanders im Speicher suchen (Spielversion mit verschobenen Adressen)."""
+        lo, hi = HEAP
+        mem = self.read(lo, hi - lo)
+        best = None
+        for k in range(0, len(mem) - 6 * SLOT, 4):
+            if mem[k:k + 4] == b"\0\0\0\0":
+                continue
+            m = decode_slot(mem[k:k + SLOT])
+            if not m or (BATTLE_SCAN[0] <= lo + k < BATTLE_SCAN[1]):
+                continue
+            if self._otid is not None and m["otid"] != self._otid:
+                continue
+            best = lo + k        # höchste Adresse gewinnt (das echte Team liegt hinter den Kampfresten)
+        return best
+
+    def boxes(self):
+        out = []
+        size = BOX_SLOTS * pkm6.STORED
+        for bx in range(NUM_BOXES):
+            raw = self.read(BOX_ADDR + bx * size, size)
+            for s in range(BOX_SLOTS):
+                chunk = raw[s * pkm6.STORED:(s + 1) * pkm6.STORED]
+                if chunk[:8] == b"\0" * 8:
+                    continue
+                m = pkm6.decode(chunk, party=False)
+                if m:
+                    m["box"], m["slot"] = bx, s
+                    out.append(m)
+        return out
+
+    def location(self):
+        return None             # Gebiet noch unbekannt (Phase 2) – wird von Hand gewählt
+
+    def label_for_zone(self, zone):
+        return None
+
+    def trainer_id(self):
+        if self._otid is None:
+            self.party()
+        return self._otid or None
+
+    def badges(self):
+        return None
+
+    # ---------- Kampf ----------
+    def _battle_ok(self, base):
+        try:
+            raw = self.read(base, SLOT)
+        except OSError:
+            return False
+        m = decode_slot(raw)
+        return bool(m and (self._otid is None or m["otid"] == self._otid))
+
+    def in_battle(self):
+        now = time.time()
+        if self._battle and self._battle_ok(self._battle):
+            return True
+        if self._battle_ok(BATTLE_DEFAULT):
+            self._battle = BATTLE_DEFAULT
+            return True
+        if now - self._battle_scan > 1.5:
+            self._battle_scan = now
+            self._battle = self._scan_battle()
+            if self._battle:
+                return True
+        if self._battle is not None or self._battle_gone == float("-inf"):
+            self._battle_gone = now
+        self._battle = None
+        return False
+
+    def _scan_battle(self):
+        party = self.party() or []
+        if not party:
+            return None
+        key = struct.pack("<I", party[0]["ec"])
+        lo, hi = BATTLE_SCAN
+        mem = self.read(lo, hi - lo)
+        i = mem.find(key)
+        while i >= 0:
+            if i % 4 == 0 and lo + i != self._party_addr:
+                m = decode_slot(mem[i:i + SLOT])
+                if m and m["pid"] == party[0]["pid"]:
+                    e = decode_slot(mem[i + ENEMY_OFF:i + ENEMY_OFF + SLOT])
+                    if e:
+                        return lo + i
+            i = mem.find(key, i + 1)
+        return None
+
+    def in_field(self):
+        return self._battle is None and time.time() - self._battle_gone >= self.FIELD_DELAY
+
+    def find_dto(self, exclude_pids=()):
+        return self._battle if self.in_battle() else None
+
+    def _slots(self, addr, n=6):
+        raw = self.read(addr, n * SLOT)
+        out = []
+        for i in range(n):
+            m = decode_slot(raw[i * SLOT:(i + 1) * SLOT])
+            if not m:
+                break
+            m["_addr"] = addr + i * SLOT
+            out.append(m)
+        return out
+
+    def read_dto(self, addr):
+        player = self._slots(addr)
+        enemy = self._slots(addr + ENEMY_OFF)
+        if player and enemy and any(e["pid"] == player[0]["pid"] for e in enemy):
+            enemy = []
+        if now_live := (player or []) + (enemy or []):
+            if time.time() - getattr(self, "_live_scan", 0) > 2.0 or any(m["pid"] not in self._live for m in now_live):
+                self._live_scan = time.time()
+                try:
+                    self._live.update(self.find_battle_mons(now_live))
+                except OSError:
+                    pass
+            for m in now_live:
+                a = self._live.get(m["pid"])
+                live = self.read_battle_mon(a, m["pid"]) if a else None
+                if live and live["maxhp"] == m["maxhp"]:
+                    m["hp"] = live["hp"]
+        otid = self._otid if self._otid is not None else (player[0]["otid"] if player else None)
+        wild = bool(enemy) and all(e["otid"] == otid for e in enemy)
+        horde = wild and len(enemy) >= 3
+        typ = 0 if wild and not horde else BATTLE_TYPE_TRAINER
+        if horde:
+            typ |= BATTLE_HORDE
+        return {"type": typ, "map": None, "label": None, "player": player or None, "enemy": enemy or None,
+                "enemy2": None, "result": 0, "status": 0, "horde": horde}
+
+    # Live-KP im Kampf: eigene Kampf-Struktur (unverschlüsselt) mit Zeiger auf die Pokémon-Kopie:
+    #   +0x0 Zeiger (Kopie - 0x40), +0xC Art, +0xE max. KP, +0x10 KP   (Diagnose 04.12.2026, Rotom 7/16)
+    LIVE_SCAN = (0x08200000, 0x08300000)
+
+    def find_battle_mons(self, mons):
+        lo, hi = self.LIVE_SCAN
+        mem = self.read(lo, hi - lo)
+        found = {}
+        for m in mons:
+            key = struct.pack("<HH", m["species"], m.get("maxhp") or 0)
+            i = mem.find(key)
+            while i >= 0:
+                if i >= 0xC and i % 2 == 0:
+                    ptr = struct.unpack_from("<I", mem, i - 0xC)[0]
+                    if HEAP[0] <= ptr < HEAP[1]:
+                        try:
+                            c = pkm6.decode(self.read(ptr + 0x40, pkm6.STORED), party=False)
+                        except OSError:
+                            c = None
+                        if c and c["pid"] == m["pid"]:
+                            found[m["pid"]] = lo + i - 0xC
+                            break
+                i = mem.find(key, i + 1)
+        return found
+
+    def read_battle_mon(self, addr, pid):
+        try:
+            b = self.read(addr, 0x12)
+            ptr = struct.unpack_from("<I", b, 0)[0]
+            if not HEAP[0] <= ptr < HEAP[1]:
+                return None
+            c = pkm6.decode(self.read(ptr + 0x40, pkm6.STORED), party=False)
+        except OSError:
+            return None
+        if not c or c["pid"] != pid:
+            return None
+        mx, hp = struct.unpack_from("<HH", b, 0xE)
+        return {"hp": hp, "maxhp": mx} if 0 < mx < 1000 and hp <= mx else None
+
+    def find_roamer_slot(self, pid, species, level):
+        return None
