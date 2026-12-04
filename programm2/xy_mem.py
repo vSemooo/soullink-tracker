@@ -193,7 +193,7 @@ class XYReader:
         if self._battle_ok(BATTLE_DEFAULT):
             self._battle = BATTLE_DEFAULT
             return True
-        if now - self._battle_scan > 1.5:
+        if now - self._battle_scan > 8.0:         # teure Suche (2 MB) nur selten – der Kampf liegt fast immer an BATTLE_DEFAULT
             self._battle_scan = now
             self._battle = self._scan_battle()
             if self._battle:

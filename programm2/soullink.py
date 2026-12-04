@@ -241,6 +241,8 @@ class GameWatcher(threading.Thread):
                 game, reader, still_same = got
                 self.set_game(game)
                 tracker = EventTracker(reader, lambda e: self.send(self.enrich(e)))
+                if CONSOLE_OF_GAME.get(self.game) == "3ds":
+                    tracker.BOX_INTERVAL = 8.0      # 31 Boxen über die Skript-Schnittstelle sind teuer; Fänge kommen anders
                 self.status = "verbunden – " + GAMEDATAS[self.game]["title"]
                 self.log("Spiel gefunden – Tracker läuft.")
                 last_status = 0

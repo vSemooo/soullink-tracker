@@ -527,7 +527,7 @@ document.addEventListener('input',ev=>{const t=ev.target;
   if(t.dataset.q&&first)sel.value=first.value});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.modal').forEach(m=>m.hidden=true);
   if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.hq){const sel=document.querySelector(`[data-here="${e.target.dataset.hq}"]`);const o=[...sel.options].find(o=>!o.hidden&&o.value!=='');if(o){post({type:'here',slot:e.target.dataset.hq,label:+o.value});e.target.value='';e.target.blur()}}});
-(async()=>{await loadG();await load();loadRuns();setInterval(loadRuns,15000);setInterval(()=>{if(S&&S.game&&S.game!==G.game)loadG();load()},1500)})();
+(async()=>{await loadG();await load();loadRuns();setInterval(loadRuns,15000);setInterval(()=>{if(S&&S.game&&S.game!==G.game)loadG();load()},700)})();
 }
 </script>
 </body>
