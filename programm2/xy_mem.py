@@ -130,10 +130,17 @@ class XYReader:
         return best
 
     def boxes(self):
+        # Alle Boxen auf einmal lesen ist über RPC v2 schnell (~20 ms); entschlüsselt wird nur, was sich geändert hat
         out = []
         size = BOX_SLOTS * pkm6.STORED
+        cache = self.__dict__.setdefault("_box_cache", {})
         for bx in range(NUM_BOXES):
             raw = self.read(BOX_ADDR + bx * size, size)
+            hit = cache.get(bx)
+            if hit and hit[0] == raw:
+                out.extend(dict(m) for m in hit[1])
+                continue
+            mons = []
             for s in range(BOX_SLOTS):
                 chunk = raw[s * pkm6.STORED:(s + 1) * pkm6.STORED]
                 if chunk[:8] == b"\0" * 8:
@@ -141,7 +148,9 @@ class XYReader:
                 m = pkm6.decode(chunk, party=False)
                 if m:
                     m["box"], m["slot"] = bx, s
-                    out.append(m)
+                    mons.append(m)
+            cache[bx] = (raw, mons)
+            out.extend(dict(m) for m in mons)
         return out
 
     def zone(self):
