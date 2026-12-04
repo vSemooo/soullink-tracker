@@ -213,6 +213,14 @@ class Run:
                 continue
             if any(pr.get("pid") == m["pid"] for pr in self.s["prompts"]):
                 self.s["prompts"] = [pr for pr in self.s["prompts"] if pr.get("pid") != m["pid"]]
+            if m["pid"] in (self.s["players"].get(slot, {}).get("horde_pids") or []):
+                # Aus einer Horde gefangen: zählt nach euren Regeln nie
+                b = self.area(met if met and self.is_enc_loc(met) else GIFT_BASE + (met or 0))
+                e = self.make_enc(m, "gefangen", imported=True)
+                b["extra"].append({"slot": slot, **e, "note": "Horde – zählt nicht"})
+                self.log(slot, f"{e['name']} stammt aus einer Horde ({b['name']}) – zählt nicht.")
+                n += 1
+                continue
             if m.get("egg"):
                 self.add_egg(slot, m, imported=True)
                 n += 1
@@ -514,6 +522,12 @@ class Run:
                 if partner and not partner["dead"]:
                     partner["dead"], partner["dead_cause"] = True, "Seelenband"
                     self.log(self.other(s2), f"💀 {partner['nick'] or partner['name']} ({a['name']}) stirbt mit – Seelenband.")
+            return {}
+
+        if k == "horde":
+            hp = p.setdefault("horde_pids", [])
+            hp.extend(x for x in ev.get("pids") or [] if x not in hp)
+            del hp[:-60]
             return {}
 
         if k == "hinweis":
@@ -892,14 +906,16 @@ def view(run):
     counted = {e["pid"] for a in s["areas"].values() for e in (a.get("p1"), a.get("p2")) if e}
     for a in s["areas"].values():
         for x in a.get("extra", []):
-            if x.get("note") in ("weitere Begegnung", "Dupe", "Fangort – bitte prüfen") and x.get("result") == "gefangen" \
+            if x.get("note") in ("weitere Begegnung", "Dupe", "Fangort – bitte prüfen", "Horde – zählt nicht") \
+                    and x.get("result") == "gefangen" \
                     and x["pid"] not in counted:
                 banned[x["pid"]] = (x, a["name"])
     for slot, p in s["players"].items():
         for m in p.get("team", []):
             if m["pid"] in banned:
                 x, where = banned[m["pid"]]
-                grund = "ist ein Dupe" if x["note"] == "Dupe" else "war nicht die erste Begegnung"
+                grund = ("ist ein Dupe" if x["note"] == "Dupe" else "stammt aus einer Horde"
+                         if x["note"].startswith("Horde") else "war nicht die erste Begegnung")
                 pw[slot].append({"t": f"{m.get('nick') or x['name']} {grund}", "tip": "Zählt nicht – nicht benutzen."})
                 warnings.append(f"{p['name']}: {m.get('nick') or x['name']} ({where}) {grund} und zählt nicht – nicht benutzen.")
     known = {e["pid"] for a in s["areas"].values() for e in [a.get("p1"), a.get("p2")] + a.get("extra", []) if e}

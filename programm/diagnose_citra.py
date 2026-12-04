@@ -505,14 +505,86 @@ def part_zonen(root):
     log("  Zone 261-263: " + ", ".join(str(table[x]) for x in (261, 262, 263)) + f" · Zone 64: {table[64]}")
 
 
+def _rpc_game():
+    rpc = CitraRPC()
+    if not rpc.detect_version():
+        log("  Azahar antwortet nicht – RPC-Server an?")
+        return None
+    rpc.select_game()
+    return rpc
+
+
+def part_geld(money, badges):
+    """Geld und Orden im Spielspeicher finden (für Orden/Level-Cap bei X/Y)."""
+    log(f"== Geld/Orden: Geld {money}, Orden {badges} ==")
+    rpc = _rpc_game()
+    if not rpc:
+        return
+    mem = bytearray()
+    for base in range(0x08000000, 0x09000000, 0x10000):
+        try:
+            buf = rpc.read(base, 0x10000)
+        except OSError:
+            buf = None
+        mem += buf if buf and len(buf) == 0x10000 else bytes(0x10000)
+    key = struct.pack("<I", money)
+    i = mem.find(key)
+    n = 0
+    while i >= 0 and n < 40:
+        if i % 4 == 0:
+            ctx = bytes(mem[i:i + 16])
+            log(f"  {0x08000000 + i:08X}: {ctx.hex()}  (Byte +4: {ctx[4]}, Bits: {bin(ctx[4]).count('1')})")
+            n += 1
+        i = mem.find(key, i + 1)
+    log(f"  {n} Stellen")
+
+
+def part_zone_live(seconds=60):
+    """Zone live beobachten: jede Änderung mit Uhrzeit (Gebietswechsel-Verzögerung messen)."""
+    log("== Zone live beobachten (60 s) – jetzt zwischen Gebieten hin- und herlaufen ==")
+    rpc = _rpc_game()
+    if not rpc:
+        return
+    last, t0 = None, time.time()
+    print("Läuft … Notiere dir grob, wann im Spiel der Ortsname eingeblendet wird.")
+    while time.time() - t0 < seconds:
+        try:
+            p = struct.unpack("<I", rpc.read(0x006D331C, 4))[0]
+            z = struct.unpack("<I", rpc.read(p + 0x1C, 4))[0]
+        except Exception as e:
+            z = f"Fehler {e.__class__.__name__}"
+        if z != last:
+            log(f"  {time.strftime('%H:%M:%S')}.{int((time.time() % 1) * 10)}  Zone {z}")
+            print(f"  Zone {z}")
+            last = z
+        time.sleep(0.05)
+
+
 def main():
     log(f"Diagnose Citra · {time.strftime('%Y-%m-%d %H:%M:%S')} · Python {sys.version.split()[0]} · {sys.platform}")
     mode = (sys.argv[1] if len(sys.argv) > 1 else "").strip()
     if not mode and sys.stdin and sys.stdin.isatty():
         print("Wo steht deine Spielfigur gerade?\n  1 = im Freien (kein Kampf)\n  2 = in einem wilden Kampf\n"
-              "  3 = in einer Horde\n  4 = in einem Trainerkampf\n  5 = Ort-Diagnose (Gebietserkennung)\n  6 = Zonentabelle aus RomFS-Dump suchen")
+              "  3 = in einer Horde\n  4 = in einem Trainerkampf\n  5 = Ort-Diagnose (Gebietserkennung)\n  6 = Zonentabelle aus RomFS-Dump suchen\n  7 = Geld/Orden finden\n  8 = Gebietswechsel live messen")
         mode = input("Zahl eingeben und Enter: ").strip()
     log(f"Situation: {mode or '?'}")
+    if mode in ("7", "8"):
+        try:
+            if mode == "7":
+                money = int(input("Wie viel Geld hast du gerade (Zahl, ohne Punkt)? ").strip().replace(".", ""))
+                badges = input("Wie viele Orden hast du? ").strip()
+                part_geld(money, badges)
+            else:
+                part_zone_live()
+        except Exception as e:
+            log(f"  Fehler: {e!r}")
+        path = os.path.join(OUT_DIR, "diagnose_citra.txt")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\n".join(LOG) + "\n\n")
+        print(f"\nGespeichert in: {path}")
+        if sys.stdin and sys.stdin.isatty():
+            input("Enter zum Beenden …")
+        return
     if mode == "6":
         cands = []
         for base in (os.environ.get("APPDATA"), os.environ.get("LOCALAPPDATA")):

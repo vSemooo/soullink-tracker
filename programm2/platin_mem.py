@@ -447,6 +447,7 @@ class EventTracker:
                 if info.get("horde"):
                     self.horde_pids |= {e["pid"] for e in b["enemy"]}
                     self.emit({"kind": "hinweis", "text": "Horde – zählt nach euren Regeln nicht als Begegnung."})
+                    self.emit({"kind": "horde", "pids": [e["pid"] for e in b["enemy"]]})
                 if b["wild"] and b["enemy"] and {e["pid"] for e in b["enemy"]} <= self.caught_pids:
                     b["wild"] = False       # Rest des gerade beendeten Fangs (Pokédex/Spitzname), kein neuer Kampf
                 if b["wild"]:
