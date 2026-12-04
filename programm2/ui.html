@@ -64,6 +64,8 @@ h2.sec:first-child{margin-top:0}
 .badges{display:flex;gap:5px}.badges span{width:14px;height:14px;border-radius:50%;border:2px solid #3a4260}
 .badges span.g{background:var(--gold);border-color:var(--gold)}
 .badges span.h{border-color:var(--gold)}
+.badges button.bd{width:14px;height:14px;border-radius:50%;border:2px solid #3a4260;background:none;padding:0;cursor:pointer}
+.badges button.bd:hover{border-color:var(--gold)}.badges button.bd.g{background:var(--gold);border-color:var(--gold)}
 .vlist{margin-top:10px;display:grid;gap:4px;font-size:12px;background:#24131a;border:1px solid #5a2230;border-radius:9px;padding:8px 10px}
 .vlist em{color:var(--mute);font-style:normal}
 .chal{margin-top:8px;font-size:12px;color:var(--warn);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -276,7 +278,8 @@ function playerCard(k){const p=S.players[k];
   if(!p)return `<div class="pl"><h3><span class="dot"></span>${S.solo?'Wartet auf dein Spiel':'Wartet auf Spieler '+(k==='p1'?1:2)}</h3><div class="sub" style="margin-top:8px;line-height:1.5">${k==='p1'||S.solo?'Emulator starten und Spielstand laden – der Tracker erkennt das Spiel von selbst.':'Dein Partner startet den Tracker mit „Beitreten“.'}</div></div>`;
   const v=p.violations||[];const cap=p.cap;
   const nb=cap?cap.badges:0;const other=S.players[k==='p1'?'p2':'p1'];const ob=other&&other.cap?other.cap.badges:nb;
-  const badges=cap?`<div class="badges" title="${nb} Orden">${Array.from({length:8},(_,i)=>`<span class="${i<nb?'g':i<ob?'':''}"></span>`).join('')}</div>`:'';
+  const manual=['x','y'].includes(G.game);
+  const badges=cap?`<div class="badges${manual?' man':''}" title="${manual?'Orden: zum Eintragen anklicken':nb+' Orden'}">${Array.from({length:8},(_,i)=>manual?`<button class="bd${i<nb?' g':''}" data-badge="${k}|${i+1===nb?i:i+1}" aria-label="${i+1} Orden"></button>`:`<span class="${i<nb?'g':''}"></span>`).join('')}</div>`:'';
   const role=S.solo?'':k==='p1'?'Host':'Partner';
   return `<div class="pl"><h3><span class="dot ${online(p)?'on':''}"></span>${esc(p.name)} <small>${role}</small>
     ${v.length?`<button class="tag warn" data-vio="${k}">⚠ ${v.length===1?esc(v[0].t||v[0]):v.length+' Regelverstöße'}</button>`:`<span class="tag ok">Alles regelkonform</span>`}</h3>
@@ -493,6 +496,7 @@ document.addEventListener('click',ev=>{
   const t=ev.target.closest('button');if(!t)return;const ds=t.dataset;
   if(ds.run==='new')runPost('/api/run_new',{});
   else if(ds.runfile)runPost('/api/run_restore',{file:ds.runfile});
+  else if(ds.badge){const [k,n]=ds.badge.split('|');post({type:'badges',slot:k,n:+n})}
   else if(ds.vio){openVio=openVio===ds.vio?null:ds.vio;render()}
   else if(ds.fill){page='gebiete';mSel.loc=+ds.fill;store.set('v2_page',page);render();const f=$('m_loc');if(f){f.value=ds.fill;document.querySelector('[data-q="m_sp"]').focus()}}
   else if(ds.f){filter=ds.f;render()}

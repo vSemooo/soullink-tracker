@@ -762,6 +762,10 @@ class Run:
                 mon = dict(real, species=mon["species"])
             ar[slot] = self.make_enc(mon, res, manual=True, linked=bool(real))
             self.log(slot, f"Manuell eingetragen: {ar[slot]['name']} in {ar['name']}.")
+        elif t == "badges" and slot in self.s["players"]:
+            n = max(0, min(8, int(act.get("n", 0))))
+            self.s["players"][slot]["badges"] = n
+            self.log(slot, f"{self.s['players'][slot]['name']}: {n} Orden eingetragen.")
         elif t == "here" and slot in self.s["players"]:
             lab = act.get("label")
             pl = self.s["players"][slot]
@@ -888,6 +892,8 @@ def view(run):
     for slot, p in s["players"].items():
         caps = p.get("caps") or run.g.get("caps")
         b = p.get("badges")
+        if b is None and run.g.get("game") in ("x", "y"):
+            b = 0              # X/Y: Orden werden von Hand eingetragen, bis dahin 0
         if not caps or b is None:
             continue
         gyms = caps["gyms"]
