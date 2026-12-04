@@ -98,8 +98,8 @@ class CitraRPC:
         for i in range(cnt):
             e = lst[4 + i * esz:4 + (i + 1) * esz]
             pid = struct.unpack_from("<I", e)[0]
-            tid = struct.unpack_from("<Q", e, 8)[0] if esz >= 16 else 0
-            name = bytes(c for c in e[16:] if 32 <= c < 127).decode() if esz > 16 else ""
+            tid = struct.unpack_from("<Q", e, 4)[0] if esz >= 12 else 0
+            name = bytes(c for c in e[12:] if 32 <= c < 127).decode() if esz > 12 else ""
             procs.append((pid, tid, name))
             info.append(f"  Prozess {pid}: Titel {tid:016X} „{name}“")
         # Spiele haben Titel-IDs 00040000xxxxxxxx; sonst den mit der höchsten PID nehmen
@@ -193,13 +193,23 @@ def part_rpc():
     if rpc.chunk >= 1024:
         log("== Teil 2b: Suche im Spiel-Speicher 08000000–09000000 über die Schnittstelle ==")
         t0, found = time.time(), 0
+        party_at = set()
+        mem = bytearray()
         for base in range(0x08000000, 0x09000000, 0x10000):
             buf = rpc.read(base, 0x10000)
-            if not buf:
-                continue
-            for addr, m in find_pkms(buf, base, pkm6.PARTY, limit=20):
+            mem += buf if buf else bytes(0x10000)
+        log(f"  16 MB gelesen in {time.time() - t0:.1f} s")
+        log("  -- im Team-Format (260 Bytes, mit Level/KP) --")
+        for addr, m in find_pkms(bytes(mem), 0x08000000, pkm6.PARTY, limit=40):
+            ok = 1 <= m.get("level", 0) <= 100 and 0 < (m.get("maxhp") or 0) < 1000
+            show_mon(f"  {addr:08X}{'' if ok else ' (Team-Teil unbrauchbar)'}:", m); found += 1
+            party_at.add(addr)
+        log("  -- im Box-Format (232 Bytes) --")
+        for addr, m in find_pkms(bytes(mem), 0x08000000, pkm6.STORED, limit=80):
+            if addr not in party_at:
                 show_mon(f"  {addr:08X}:", m); found += 1
-        log(f"  {found} Treffer in {time.time() - t0:.1f} s")
+        log(f"  {found} Treffer insgesamt")
+        rpc.ok_full = True
     return rpc
 
 
@@ -308,7 +318,10 @@ def main():
     except Exception as e:
         log(f"  Fehler Teil 1/2: {e!r}")
     try:
-        part_process(rpc)
+        if rpc and getattr(rpc, "ok_full", False):
+            log("== Teil 3/4 übersprungen (Schnittstelle funktioniert) ==")
+        else:
+            part_process(rpc)
     except Exception as e:
         log(f"  Fehler Teil 3/4: {e!r}")
     path = os.path.join(OUT_DIR, "diagnose_citra.txt")
