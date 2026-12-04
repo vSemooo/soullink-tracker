@@ -219,8 +219,9 @@ let PCOL={};
 function code(){const m=location.hash.match(/code=([^&]*)/);if(m){store.set('sl_code',decodeURIComponent(m[1]));history.replaceState(null,'',location.pathname)}return store.get('sl_code','')}
 code();
 function eggName(l){const g=(G.egg_givers||{})[l];return g?(g.startsWith('Ei')?g:'Ei von '+g):(G.locations[l]?'Ei ('+G.locations[l]+')':'Ei')}
-function locName(l){return l==null?'–':l===-1?'Starter':l>=100000?eggName(l-100000):l>=2000?'Umherstreifer':l>=1000?(G.locations[l-1000]??'')+' (Static)':(G.locations[l]??`Gebiet ${l}`)}
-function areaOf(pid){for(const a of S.areas)for(const k of ['p1','p2'])if(a[k]&&a[k].pid===pid)return {a,slot:k,e:a[k],other:k==='p1'?'p2':'p1',partner:a[k==='p1'?'p2':'p1']};return null}
+function locName(l){return l==null?'–':l===-1?'Starter':l>=200000?((G.locations[l-200000]||'').trim()&&l>200000?'Geschenk ('+G.locations[l-200000]+')':'Geschenk'):l>=100000?eggName(l-100000):l>=2000?'Umherstreifer':l>=1000?(G.locations[l-1000]??'')+' (Static)':(G.locations[l]??`Gebiet ${l}`)}
+function areaOf(pid){for(const a of S.areas)for(const k of ['p1','p2'])if(a[k]&&a[k].pid===pid)return {a,slot:k,e:a[k],other:k==='p1'?'p2':'p1',partner:a[k==='p1'?'p2':'p1']};
+  for(const a of S.areas){const x=(a.extra||[]).find(x=>x.pid===pid);if(x)return {a,e:x,extra:true,note:x.note||'zählt nicht'}}return null}
 function inTeam(k,pid){return (S.players[k]?.team||[]).find(m=>m.pid===pid)}
 function inBox(k,pid){return (S.players[k]?.box||[]).find(m=>m.pid===pid)}
 function buildColors(){PCOL={};let i=0,j=0;
@@ -298,11 +299,11 @@ function teamRows(){
   order.sort((x,y)=>{const a=areaOf(x[1].pid),b=areaOf(y[1].pid);return (a?a.a.order:1e8)-(b?b.a.order:1e8)});
   for(const [k,m] of order){if(done.has(m.pid))continue;done.add(m.pid);
     const x=areaOf(m.pid);
-    if(S.solo){rows.push({a:x&&x.a,l:m});continue}
+    if(S.solo){rows.push({a:x&&!x.extra?x.a:null,an:x&&x.extra?x.a.name:null,l:m});continue}
     let pm=null;if(x&&x.partner){pm=pick(x.other,x.partner.pid);if(pm)done.add(pm.pid)}
     const l=k==='p1'?m:pm,r=k==='p1'?pm:m;
-    const ghost=x&&x.partner?(x.partner.dead?'tot':x.partner.result!=='gefangen'?'Partner: '+(RES[x.partner.result]||x.partner.result):''):x?'Partner fehlt noch':'keinem Gebiet zugeordnet';
-    rows.push({a:x&&x.a,l,r,ghostL:k==='p1'?'':ghost,ghostR:k==='p1'?ghost:''})}
+    const ghost=x&&x.extra?'zählt nicht ('+x.note+')':x&&x.partner?(x.partner.dead?'tot':x.partner.result!=='gefangen'?'Partner: '+(RES[x.partner.result]||x.partner.result):''):x?'Partner fehlt noch':'keinem Gebiet zugeordnet';
+    rows.push({a:x&&!x.extra?x.a:null,an:x&&x.extra?x.a.name:null,l,r,ghostL:k==='p1'?'':ghost,ghostR:k==='p1'?ghost:''})}
   return rows}
 function renderTeam(){
   const ks=SLOTS();
@@ -312,7 +313,7 @@ function renderTeam(){
   if(!rows.length)h+=`<div class="empty">Noch kein Team erkannt. Sobald der Tracker euer Spiel gefunden hat, erscheinen die Pokémon hier – paarweise nebeneinander.</div>`;
   for(const r of rows){const c=colOf(r.a);
     h+=`<div class="pair${S.solo?' solo':''}${r.a&&r.a.status==='tot'?' dead':''}" style="--c:${c}">${monSide('p1',r.l,false,r.ghostL)}
-      <div class="link"><div class="ch">⛓</div>${esc(r.a?r.a.name:'ohne Gebiet')}</div>${S.solo?'':monSide('p2',r.r,true,r.ghostR)}</div>`}
+      <div class="link"><div class="ch">⛓</div>${esc(r.a?r.a.name:r.an||'ohne Gebiet')}</div>${S.solo?'':monSide('p2',r.r,true,r.ghostR)}</div>`}
   $('main').innerHTML=h}
 function liveCard(k){const p=S.players[k];if(!p)return '';
   const e=p.enc_now,b=p.battle;const xy=['x','y'].includes(G.game);
@@ -418,6 +419,15 @@ function renderBox(){const ks=SLOTS().filter(k=>S.players[k]);let rows=[];
   for(const r of rows){const open=bankOpen===r.a.label;
     h+=`<div class="pair${S.solo?' solo':''}" style="--c:${colOf(r.a)};cursor:pointer" data-brow="${r.a.label}">${monSide(ks[0],r.ms[0],false)}<div class="link"><div class="ch">⛓</div>${esc(r.a.name)}</div>${S.solo?'':monSide(ks[1],r.ms[1],true)}</div>`;
     if(open)h+=`<div class="dgrid${S.solo?' solo':''}" style="margin:-2px 0 12px">${r.ms.map((m,i)=>`<div>${monCard(m,S.players[ks[i]]?.cap?.cap)}</div>`).join('')}</div>`}
+  // alle übrigen Box-Pokémon (ohne lebendes Paar): Partner fehlt, gesperrt, ohne Gebiet …
+  const shown=new Set(rows.flatMap(r=>r.ms.map(m=>m.pid)));
+  for(const k of ks){const rest=(S.players[k].box||[]).filter(m=>!shown.has(m.pid)&&!m.is_egg);
+    const alive=rest.filter(m=>{const x=areaOf(m.pid);return !(x&&(x.e.dead||x.a.status==='tot'))});
+    if(!alive.length)continue;
+    h+=`<h2 class="sec"><span>Box${S.solo?'':' · '+esc(S.players[k].name)} · ohne lebendes Paar</span><span>${alive.length}</span></h2>`;
+    for(const m of alive){const x=areaOf(m.pid);
+      const why=!x?'keinem Gebiet zugeordnet':x.extra?'zählt nicht ('+x.note+')':S.solo?'':x.partner?(x.partner.dead?'Partner tot':x.partner.result!=='gefangen'?'Partner: '+(RES[x.partner.result]||x.partner.result):'Partner nicht in der Box'):'Partner fehlt noch';
+      h+=`<div class="pair solo" style="--c:${x&&!x.extra?colOf(x.a):'#3a4260'}">${monSide(k,m,false)}<div class="link"><div class="ch">⛓</div>${esc(x?x.a.name:'ohne Gebiet')}${why?`<br><span style="color:var(--warn)">${esc(why)}</span>`:''}</div></div>`}}
   $('main').innerHTML=h}
 
 /* ---------- Friedhof ---------- */

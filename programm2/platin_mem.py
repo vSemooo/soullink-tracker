@@ -290,7 +290,9 @@ class EventTracker:
     def _mon_info(self, m):
         return {"pid": m["pid"], "species": m["species"], "level": m.get("level"),
                 "hp": m.get("hp"), "maxhp": m.get("maxhp"), "nick_raw": m["nick_raw"].hex(),
-                "egg": m.get("egg_loc", m.get("egg_plat") or m.get("egg_dp")) or 0}
+                "egg": m.get("egg_loc", m.get("egg_plat") or m.get("egg_dp")) or 0,
+                "met": m.get("met") or m.get("met_plat") or m.get("met_dp"), "met_level": m.get("met_level"),
+                "enc_type": m.get("enc_type")}
 
     TEAM_INTERVAL = 1.0   # höchstens so oft Team-Details (KP, EVs …) schicken
 

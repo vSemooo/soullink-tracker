@@ -17,6 +17,7 @@ DEFAULT_SETTINGS = {
     "faint_safety": True,   # Pokémon mit 0 KP im Team gilt als tot, auch wenn der Live-K.O. verpasst wurde
 }
 STATIC_BASE, ROAMER_BASE, EGG_BASE = 1000, 2000, 100000
+GIFT_BASE = 200000       # Geschenk als eigenes Gebiet: GIFT_BASE + Fangort
 SETTINGS_VERSION = 2
 
 
@@ -43,6 +44,10 @@ class Run:
             return "Starter"
         if label == -2:
             return "Ignoriert"
+        if label >= GIFT_BASE:
+            lab = label - GIFT_BASE
+            locs = self.g["locations"]
+            return f"Geschenk ({locs[lab]})" if 0 < lab < len(locs) and locs[lab] else "Geschenk"
         if label >= EGG_BASE:
             return self.egg_name(label - EGG_BASE)
         if label >= ROAMER_BASE:
@@ -179,6 +184,68 @@ class Run:
                                    f"aus Team/Box verbunden.")
                     break
 
+    def is_enc_loc(self, label):
+        locs = self.g.get("enc_locations") or []
+        return label is not None and (self.canon(label) in {self.canon(x) for x in locs})
+
+    def auto_assign(self, slot, mons, gift=False):
+        """Pokémon ohne Gebiet selbst eintragen: Ei -> „Ei von …“, gefangen -> Fangort, sonst Geschenk-Gebiet.
+        Außerdem: Fang mit von Hand gewähltem Gebiet, der laut Fangort woanders war -> ins richtige Gebiet."""
+        n = 0
+        for m in mons:
+            if not m or m.get("is_egg") or not m.get("species"):
+                continue
+            met = m.get("met")
+            a, sl = self.find_pid(m["pid"])
+            if a is not None:
+                e = a.get(sl) if sl else None
+                if (e and e.get("from_here") and e.get("result") == "gefangen" and met and self.is_enc_loc(met)
+                        and self.canon(met) != a["label"]):
+                    b = self.area(met)
+                    if b.get(sl) is None:
+                        a[sl] = None
+                        e.pop("from_here", None)
+                        b[sl] = e
+                        self.log(sl, f"{e['name']}: laut Fangort in {b['name']} gefangen, nicht in {a['name']} – "
+                                     f"verschoben.")
+                        if not a.get("p1") and not a.get("p2") and not a.get("extra"):
+                            self.s["areas"].pop(str(a["label"]), None)
+                continue
+            if any(pr.get("pid") == m["pid"] for pr in self.s["prompts"]):
+                self.s["prompts"] = [pr for pr in self.s["prompts"] if pr.get("pid") != m["pid"]]
+            if m.get("egg"):
+                self.add_egg(slot, m, imported=True)
+                n += 1
+                continue
+            if not gift and met and self.is_enc_loc(met) and m.get("enc_type") not in self.ENC_GIFT:
+                b = self.area(met)
+                e = self.make_enc(m, "gefangen", imported=True)
+                if b.get(slot) is None:
+                    b[slot] = e
+                    self.log(slot, f"{e['name']} nach Fangort eingetragen: {b['name']}.")
+                else:
+                    b["extra"].append({"slot": slot, **e, "note": "Fangort – bitte prüfen"})
+                    self.log(slot, f"{e['name']} (Fangort {b['name']}): Gebiet war schon belegt – bitte prüfen.")
+            else:
+                b = self.area(GIFT_BASE + (met or 0))
+                e = self.make_enc(m, "gefangen", gift=True, imported=True)
+                if b.get(slot) is None:
+                    b[slot] = e
+                else:
+                    b["extra"].append({"slot": slot, **e, "note": "weiteres Geschenk"})
+                self.log(slot, f"{e['name']} als Geschenk eingetragen: {b['name']}.")
+            n += 1
+        if n:
+            self._partner_effects_all()
+        return n
+
+    def _partner_effects_all(self):
+        for a in self.s["areas"].values():
+            try:
+                self._partner_effects(a)
+            except Exception:
+                pass
+
     def fix_caught(self, slot, mons):
         """Als Flucht/besiegt eingetragen, ist aber im Team/in der Box -> war ein Fang."""
         for m in mons:
@@ -299,6 +366,8 @@ class Run:
             self.link_manual(slot, ev["mons"] + (p.get("box") or []))
             self.resolve_egg_prompts(slot, ev["mons"])
             self._check_starter(slot, ev["mons"])
+            if self.started(slot) or self.s["areas"]:
+                self.auto_assign(slot, ev["mons"])
             self._sync_levels(slot, ev["mons"])
             if st.get("faint_safety", True) and not p.get("battle") and self.started(slot):
                 for m in ev["mons"]:
@@ -318,6 +387,7 @@ class Run:
                         self.log(slot, f"{p['name']}: Begegnung mit {names} – bitte euer aktuelles Gebiet einstellen.")
                     return {}
                 ev["label"] = p["here"]
+                ev["from_here"] = True
             ev["label"] = self.enc_label(ev)
 
         if k == "begegnung_start":
@@ -361,6 +431,8 @@ class Run:
                                                        "Begegnung in diesem Gebiet zählt.")
                 return {}
             a[slot] = self.make_enc(mon, "laufend")
+            if ev.get("from_here"):
+                a[slot]["from_here"] = True
             self.log(slot, f"Erste Begegnung in {a['name']}: {names}.")
             o = None if self.s.get("solo") else a.get(self.other(slot))
             on = self.s["players"].get(self.other(slot), {}).get("name", "Partner")
@@ -448,6 +520,8 @@ class Run:
             self.fix_caught(slot, ev["mons"])
             self.link_manual(slot, ev["mons"] + (p.get("team") or []))
             self.resolve_egg_prompts(slot, ev["mons"])
+            if self.s["areas"]:
+                self.auto_assign(slot, ev["mons"])
             p["box"] = ev["mons"]
             self._sync_levels(slot, ev["mons"])
             return {}
@@ -470,10 +544,10 @@ class Run:
             if mon.get("egg"):
                 self.add_egg(slot, mon)
                 return {}
-            label = self.label_for_map(ev.get("map"))
-            self.s["prompts"].append({"id": uuid.uuid4().hex[:8], "slot": slot, "pid": mon["pid"], "mon": mon,
-                                      "label": label, "where": self.loc_name(label) if label is not None else "?"})
-            self.log(slot, f"Neues Pokémon ohne Wildkampf: {self.species_name(mon['species'])} – bitte zuordnen.")
+            if not mon.get("met"):
+                lab = self.label_for_map(ev.get("map"))
+                mon = dict(mon, met=lab if lab is not None and lab < STATIC_BASE else 0)
+            self.auto_assign(slot, [mon], gift=True)     # ohne Wildkampf bekommen = Geschenk (eigenes Gebiet)
             return {}
         return {}
 
@@ -532,10 +606,16 @@ class Run:
                 self.add_egg(slot, m, imported=True)
                 n += 1
                 continue
-            if m.get("enc_type") in self.ENC_GIFT or label is None:
-                # Ei oder Geschenk: wie im Spiel nachfragen
-                self.s["prompts"].append({"id": uuid.uuid4().hex[:8], "slot": slot, "pid": m["pid"], "mon": m,
-                                          "label": label, "where": self.loc_name(label) if label is not None else "?"})
+            if m.get("enc_type") in self.ENC_GIFT or label is None or \
+                    (self.g.get("game") in ("x", "y") and not self.is_enc_loc(label)):
+                # Geschenk: eigenes Gebiet „Geschenk (Ort)“, ohne Nachfrage
+                b = self.area(GIFT_BASE + (label or 0))
+                e = self.make_enc(m, "gefangen", gift=True, imported=True)
+                if b.get(slot) is None:
+                    b[slot] = e
+                else:
+                    b["extra"].append({"slot": slot, **e, "note": "weiteres Geschenk"})
+                n += 1
                 continue
             a = self.area(label)
             if a.get(slot) is None:
@@ -791,13 +871,14 @@ def view(run):
     counted = {e["pid"] for a in s["areas"].values() for e in (a.get("p1"), a.get("p2")) if e}
     for a in s["areas"].values():
         for x in a.get("extra", []):
-            if x.get("note") in ("weitere Begegnung", "Dupe") and x.get("result") == "gefangen" and x["pid"] not in counted:
+            if x.get("note") in ("weitere Begegnung", "Dupe", "Fangort – bitte prüfen") and x.get("result") == "gefangen" \
+                    and x["pid"] not in counted:
                 banned[x["pid"]] = (x, a["name"])
     for slot, p in s["players"].items():
         for m in p.get("team", []):
             if m["pid"] in banned:
                 x, where = banned[m["pid"]]
-                grund = "war nicht die erste Begegnung" if x["note"] == "weitere Begegnung" else "ist ein Dupe"
+                grund = "ist ein Dupe" if x["note"] == "Dupe" else "war nicht die erste Begegnung"
                 pw[slot].append({"t": f"{m.get('nick') or x['name']} {grund}", "tip": "Zählt nicht – nicht benutzen."})
                 warnings.append(f"{p['name']}: {m.get('nick') or x['name']} ({where}) {grund} und zählt nicht – nicht benutzen.")
     known = {e["pid"] for a in s["areas"].values() for e in [a.get("p1"), a.get("p2")] + a.get("extra", []) if e}
