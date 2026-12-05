@@ -164,14 +164,57 @@ class Run:
                 self.s["prompts"].remove(pr)
                 self.add_egg(slot, {**pr.get("mon", {}), **eggs[pr["pid"]]})
 
+    def gone(self, slot, e):
+        """Eintrag gehört zu keinem Pokémon mehr in Team/Box (z. B. Spielstand neu geladen)."""
+        p = self.s["players"].get(slot, {})
+        if not e or e.get("dead") or e.get("manual") or not p.get("box"):
+            return False
+        pids = {m["pid"] for m in (p.get("team") or []) + (p.get("box") or [])}
+        return e.get("pid") not in pids
+
+    def fix_regifts(self, slot):
+        """Bestehende Runs reparieren: Geschenk-Gebiet zeigt ein verschwundenes Pokémon, das echte steht als Zusatz."""
+        for a in self.s["areas"].values():
+            if a["label"] < GIFT_BASE or not self.gone(slot, a.get(slot)):
+                continue
+            for x in list(a["extra"]):
+                if x.get("slot") == slot and x.get("note") == "weiteres Geschenk" and not self.gone(slot, x) \
+                        and self.fam_of(x) == self.fam_of(a[slot]):
+                    a["extra"].remove(x)
+                    a[slot] = {k: v for k, v in x.items() if k not in ("slot", "note")}
+                    self.log(slot, f"{a['name']}: {a[slot]['name']} neu zugeordnet (vorheriges Geschenk gibt es "
+                                   f"im Spielstand nicht mehr).")
+                    break
+
+    def extra_of(self, pid, slot):
+        """(Gebiet, Eintrag), wenn das Pokémon nur als Zusatz („weitere Begegnung“ o. ä.) gefangen eingetragen ist."""
+        for a in self.s["areas"].values():
+            for x in a.get("extra", []):
+                if x.get("pid") == pid and x.get("slot") == slot and x.get("result") == "gefangen":
+                    return a, x
+        return None, None
+
+    def free_mon(self, slot, m):
+        """Gehört das Pokémon noch keinem Gebiet richtig (gar nicht oder nur als Zusatz-Eintrag)?"""
+        a, sl = self.find_pid(m["pid"])
+        return a is None or (sl is None and self.extra_of(m["pid"], slot)[0] is not None)
+
+    def take_extra(self, slot, pid):
+        """Zusatz-Eintrag entfernen und als echten Eintrag zurückgeben (für das von Hand gewählte Gebiet)."""
+        a, x = self.extra_of(pid, slot)
+        if not a:
+            return None
+        a["extra"].remove(x)
+        return {k: v for k, v in x.items() if k not in ("slot", "note")}
+
     def unassigned_match(self, slot, mon):
-        """Ein Pokémon derselben Entwicklungslinie aus Team/Box, das noch keinem Gebiet gehört."""
+        """Ein Pokémon derselben Entwicklungslinie aus Team/Box, das noch keinem Gebiet (richtig) gehört."""
         p = self.s["players"].get(slot, {})
         fam = self.fam_of(mon)
         for m in (p.get("team") or []) + (p.get("box") or []):
             if m.get("is_egg") or not m.get("species"):
                 continue
-            if self.find_pid(m["pid"])[0] is None and self.fam_of(m) == fam:
+            if self.free_mon(slot, m) and self.fam_of(m) == fam:
                 return m
         return None
 
@@ -196,8 +239,15 @@ class Run:
             else:
                 # b) passendes Pokémon im Team/in der Box, das noch keinem Gebiet gehört
                 for m in mons:
-                    if m.get("is_egg") or self.find_pid(m["pid"])[0] is not None or self.fam_of(m) != fam:
+                    if m.get("is_egg") or not self.free_mon(slot, m) or self.fam_of(m) != fam:
                         continue
+                    real = self.take_extra(slot, m["pid"])
+                    if real:            # echter Fang stand woanders als „weitere Begegnung“ -> hierher
+                        real.update(dead=e["dead"], dead_cause=e["dead_cause"])
+                        a[slot] = real
+                        self.log(slot, f"{a['name']}: nachgetragener Eintrag mit dem echten Fang {real['name']} "
+                                       f"verbunden.")
+                        break
                     e["pid"], e["linked"] = m["pid"], True
                     self.log(slot, f"{a['name']}: nachgetragenes {e['name']} mit {self.species_name(m['species'])} "
                                    f"aus Team/Box verbunden.")
@@ -258,6 +308,8 @@ class Run:
                 e = self.make_enc(m, "gefangen", gift=True, imported=True)
                 if b.get(slot) is None:
                     b[slot] = e
+                elif self.gone(slot, b[slot]) and self.fam_of(b[slot]) == self.fam_of(e):
+                    b[slot] = e        # Spielstand neu geladen und Geschenk nochmal bekommen
                 else:
                     b["extra"].append({"slot": slot, **e, "note": "weiteres Geschenk"})
                 self.log(slot, f"{e['name']} als Geschenk eingetragen: {b['name']}.")
@@ -397,6 +449,7 @@ class Run:
                 p["otid"] = ev["otid"]
             self.fix_caught(slot, [m for m in ev["mons"] if not m.get("is_egg")])
             self.link_manual(slot, ev["mons"] + (p.get("box") or []))
+            self.fix_regifts(slot)
             self.resolve_egg_prompts(slot, ev["mons"])
             self._check_starter(slot, ev["mons"])
             if self.started(slot) or self.s["areas"]:
@@ -581,6 +634,7 @@ class Run:
         if k == "box":
             self.fix_caught(slot, ev["mons"])
             self.link_manual(slot, ev["mons"] + (p.get("team") or []))
+            self.fix_regifts(slot)
             self.resolve_egg_prompts(slot, ev["mons"])
             if self.s["areas"]:
                 self.auto_assign(slot, ev["mons"])
@@ -790,9 +844,13 @@ class Run:
                 return {"error": "Spieler fehlt"}
             res = act.get("result", "gefangen")
             real = self.unassigned_match(slot, mon) if res == "gefangen" else None
-            if real:
-                mon = dict(real, species=mon["species"])
-            ar[slot] = self.make_enc(mon, res, manual=True, linked=bool(real))
+            moved = self.take_extra(slot, real["pid"]) if real else None
+            if moved:      # echter Fang stand anderswo nur als „weitere Begegnung“ -> zählt jetzt hier
+                ar[slot] = moved
+            else:
+                if real:
+                    mon = dict(real, species=mon["species"])
+                ar[slot] = self.make_enc(mon, res, manual=True, linked=bool(real))
             self.log(slot, f"Manuell eingetragen: {ar[slot]['name']} in {ar['name']}.")
         elif t == "badges" and (slot in self.s["players"] or slot == "all"):
             n = max(0, min(8, int(act.get("n", 0))))
