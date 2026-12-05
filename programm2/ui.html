@@ -21,7 +21,7 @@ button{cursor:pointer}
 .chip{padding:5px 11px;border-radius:99px;background:#1a1f2e;color:#aab;font-size:12px;white-space:nowrap;border:0}
 .chip b{color:#fff}
 .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#555c72;margin-right:6px;vertical-align:1px}
-.dot.on{background:var(--ok)}.dot.bad{background:var(--bad)}
+.dot.on{background:var(--ok)}.dot.bad{background:var(--bad)}.dot.mid{background:var(--gold)}
 .sp{flex:1}
 .tbtn{background:#1a1f2e;border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:12px;color:#cdd}
 .tbtn:hover{background:#232a3e}
@@ -242,6 +242,8 @@ function buildColors(){PCOL={};let i=0,j=0;
   for(const a of live.filter(a=>!t(a)).sort((x,y)=>x.order-y.order))PCOL[a.label]=PAL_REST[j++%PAL_REST.length]}
 const colOf=a=>a&&PCOL[a.label]||'#3a4260';
 function online(p){return p&&p.connected!==false&&(S.now-p.seen)<12}
+function reach(p){return p&&(S.now-p.seen)<12}   // Tracker meldet sich, Spiel evtl. noch nicht erkannt
+function dotCls(p){return online(p)?'on':reach(p)?'mid':''}
 let FLASH=[];
 function flash(t){FLASH.push({t,until:Date.now()+6000});renderToast();setTimeout(renderToast,6100)}
 function renderToast(){FLASH=FLASH.filter(f=>f.until>Date.now());$('toast').innerHTML=FLASH.map(f=>`<div class="al bad"><span><b>Hat nicht geklappt:</b> ${esc(f.t)}</span></div>`).join('')}
@@ -262,10 +264,13 @@ function renderTop(){
   const cur=RUNS.current;$('runchip').innerHTML=`<b>${cur&&cur.nr?'Run '+cur.nr:'Run'}</b> · Pokémon ${esc(G.title||'?')} · ${['x','y'].includes(G.game)?'3DS':'DS'}`;
   const emu=['x','y'].includes(G.game)?'Azahar':'melonDS';
   const anyOn=SLOTS().some(k=>online(S.players[k]));
-  $('emuchip').innerHTML=`<span class="dot ${anyOn?'on':'bad'}"></span>${anyOn?emu+' verbunden':'Warte auf '+emu}`;
+  const pl=SLOTS().map(k=>S.players[k]).filter(Boolean);
+  const half=!anyOn&&pl.find(p=>reach(p)&&p.info);
+  $('emuchip').innerHTML=anyOn?`<span class="dot on"></span>${emu} verbunden – im Spiel`:half?`<span class="dot mid"></span>${esc(half.info)}`:`<span class="dot bad"></span>Warte auf ${emu}`;
+  $('emuchip').title=pl.map(p=>`${p.name}: ${online(p)?'im Spiel':reach(p)?(p.info||'Tracker verbunden, Spiel noch nicht erkannt'):'offline'}`).join('\n');
   const pc=$('partnerchip');
   if(S.solo){pc.hidden=true}else{pc.hidden=false;const ps=SLOTS().map(k=>S.players[k]).filter(Boolean);
-    pc.innerHTML=ps.length<2?'<span class="dot"></span>Warte auf Partner':ps.map(p=>`<span class="dot ${online(p)?'on':''}"></span>${esc(p.name)}`).join(' &nbsp;')}
+    pc.innerHTML=ps.length<2?'<span class="dot"></span>Warte auf Partner':ps.map(p=>`<span class="dot ${dotCls(p)}" title="${online(p)?'im Spiel':reach(p)?esc(p.info||'verbunden, Spiel noch nicht erkannt'):'offline'}"></span>${esc(p.name)}`).join(' &nbsp;')}
   $('newrunbtn').hidden=!RUNS.manage;
   document.title=`SoulLink Tracker · ${cur&&cur.nr?'Run '+cur.nr:''}`}
 
@@ -290,7 +295,7 @@ function playerCard(k){const p=S.players[k];
   const manual=['x','y'].includes(G.game)&&!(cap&&cap.auto);
   const badges=cap?`<div class="badges${manual?' man':''}" title="${manual?'Orden: zum Eintragen anklicken':nb+' Orden'}">${Array.from({length:8},(_,i)=>{const bi=BADGE_SET[G.game||'platin']?(i<nb?' bi':' bi m'):'';return manual?`<button class="bd${i<nb?' g':''}${bi}" data-badge="${k}|${i+1===nb?i:i+1}" aria-label="${i+1} Orden">${bimg(i,i<nb)}</button>`:`<span class="${i<nb?'g':''}${bi}">${bimg(i,i<nb)}</span>`}).join('')}</div>`:'';
   const role=S.solo?'':k==='p1'?'Host':'Partner';
-  return `<div class="pl"><h3><span class="dot ${online(p)?'on':''}"></span>${esc(p.name)} <small>${role}</small>
+  return `<div class="pl"><h3><span class="dot ${dotCls(p)}"></span>${esc(p.name)} <small>${role}</small>
     ${v.length?`<button class="tag warn" data-vio="${k}">⚠ ${v.length===1?esc(v[0].t||v[0]):v.length+' Regelverstöße'}</button>`:`<span class="tag ok">Alles regelkonform</span>`}</h3>
     <div class="stats">${S.solo?badges:''}${cap&&S.solo?`<span>Level-Cap <b>${esc(cap.cap)}</b></span>`:''}<span title="Gestorben bei ${esc(p.name)} (ohne Seelenband-Tode)">Tode <b>${p.deaths||0}</b></span></div>
     ${v.length>1||openVio===k?`<div class="vlist">${v.map(x=>`<div><b>${esc(x.t||x)}</b>${x.tip?` <em>→ ${esc(x.tip)}</em>`:''}</div>`).join('')}</div>`:''}

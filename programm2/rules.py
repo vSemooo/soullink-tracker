@@ -79,6 +79,25 @@ class Run:
         for k, p in self.s["players"].items():
             if p["name"].lower() == name.lower():
                 return k
+        host = (self.s.get("host") or "").lower()
+        if host and not self.s.get("solo"):
+            pl = self.s["players"]
+            if name.lower() == host:
+                # Host kommt nach dem Partner: Partner auf Platz 2 schieben, solange der Run noch leer ist
+                if "p1" in pl and "p2" not in pl and not self.s.get("areas"):
+                    pl["p2"] = pl.pop("p1")
+                    for e in self.s["log"]:
+                        if e.get("slot") == "p1":
+                            e["slot"] = "p2"
+                order = ("p1", "p2")
+            else:
+                order = ("p2",) if "p1" not in pl else ("p1", "p2")
+            for k in order:
+                if k not in pl:
+                    pl[k] = {"name": name, "team": [], "seen": 0, "map": None, "battle": None}
+                    self.log(k, f"{name} ist dem Run beigetreten.")
+                    return k
+            return None
         for k in (("p1",) if self.s.get("solo") else ("p1", "p2")):
             if k not in self.s["players"]:
                 self.s["players"][k] = {"name": name, "team": [], "seen": 0, "map": None, "battle": None}
@@ -364,6 +383,7 @@ class Run:
                 p["map"] = ev["map"]
                 p["label"] = self.label_for_map(ev["map"])
             p["connected"] = ev.get("connected", True)
+            p["info"] = "" if p["connected"] else (ev.get("info") or "")
             return {}
 
         if k == "ort":

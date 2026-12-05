@@ -228,10 +228,10 @@ class GameWatcher(threading.Thread):
         reader = XYReader(rpc.read, game, GAMEDATAS.get(game, GAMEDATA_Y).get("map_label"))
         try:
             if not reader.party():
-                self.status = "Azahar läuft – Spielstand laden (noch kein Team gefunden)"
+                self.status = "Azahar verbunden – noch kein Pokémon im Team (Spielstand laden / Starter holen)"
                 return None
         except OSError:
-            self.status = "Azahar läuft – Spiel startet noch …"
+            self.status = "Azahar verbunden – Spiel startet noch …"
             return None
         return game, reader, rpc.still_same
 
@@ -240,6 +240,10 @@ class GameWatcher(threading.Thread):
             try:
                 got = connect()
                 if not got:
+                    try:       # Partner/Oberfläche sehen, woran es hängt (z. B. „noch kein Team gefunden“)
+                        self.send({"kind": "status", "connected": False, "battle": None, "info": self.status})
+                    except Exception:
+                        pass
                     time.sleep(3)
                     continue
                 game, reader, still_same = got
@@ -307,8 +311,9 @@ class GameWatcher(threading.Thread):
 
 # ======================================================================= Host-Seite
 class RunStore:
-    def __init__(self, path, solo=False, game=None):
+    def __init__(self, path, solo=False, game=None, host=None):
         self.path = path
+        self.host = host
         self.lock = threading.Lock()
         if os.path.exists(path):
             state = json.load(open(path, encoding="utf-8"))
@@ -316,11 +321,15 @@ class RunStore:
             state = rules.new_state(solo=solo)
         if game in GAMEDATAS and not state.get("game"):
             state["game"] = game
+        if host and not solo:
+            state["host"] = host
         self.run = rules.Run(state, GAMEDATAS.get(state.get("game"), GAMEDATA))
 
     def replace_state(self, state):
         """Anderen Run übernehmen (neuer Run oder wiederhergestellter) – auch während der Tracker läuft."""
         with self.lock:
+            if self.host and not state.get("solo"):
+                state["host"] = self.host
             self.run = rules.Run(state, GAMEDATAS.get(state.get("game"), GAMEDATA))
             self.save()
 
@@ -498,7 +507,7 @@ class Session:
             solo = self.mode == "solo"
             import runs
             runs.migrate(APP_DIR)
-            store = RunStore(runs.run_path(APP_DIR, c), solo=solo, game=c.get("game"))
+            store = RunStore(runs.run_path(APP_DIR, c), solo=solo, game=c.get("game"), host=None if solo else name)
             self.store = store
             try:
                 srv = ThreadingHTTPServer(("127.0.0.1" if solo else "0.0.0.0", self.port),
@@ -546,7 +555,8 @@ class Session:
             def heartbeat():
                 while True:
                     if self.watcher is None or not self.watcher.status.startswith("verbunden"):
-                        q.put({"kind": "status", "connected": False, "battle": None})
+                        q.put({"kind": "status", "connected": False, "battle": None,
+                               "info": self.watcher.status if self.watcher else ""})
                     time.sleep(5)
             threading.Thread(target=sender, daemon=True).start()
             threading.Thread(target=heartbeat, daemon=True).start()
