@@ -805,7 +805,7 @@ class Run:
         pass  # Status wird beim Anzeigen berechnet
 
     # ------------------------------------------------------------ manuelle Aktionen
-    def action(self, act):
+    def action(self, act, me=""):
         t = act.get("type")
         a = self.s["areas"].get(str(act.get("area"))) if act.get("area") is not None else None
         slot = act.get("slot")
@@ -856,6 +856,9 @@ class Run:
         elif t == "prompt":
             pr = next((x for x in self.s["prompts"] if x["id"] == act.get("id")), None)
             if pr and pr.get("kind") == "shiny":
+                owner = self.s["players"].get(pr["slot"], {}).get("name", "")
+                if not self.s.get("solo") and me.lower() != owner.lower():
+                    return {"error": f"Nur {owner} entscheidet über sein Shiny."}
                 if act.get("decision") == "swap":
                     res = self.shiny_swap(pr, int(act.get("label")))
                     if res.get("error"):

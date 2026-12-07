@@ -14,6 +14,7 @@ automatisch in einen gemeinsamen Soul-Link-Run ein.
 """
 import argparse
 import json
+import urllib.parse
 import os
 import queue
 import struct
@@ -357,9 +358,9 @@ class RunStore:
                 self.save()
             return r
 
-    def action(self, act):
+    def action(self, act, me=""):
         with self.lock:
-            r = self.run.action(act)
+            r = self.run.action(act, me=me)
             self.save()
             return r
 
@@ -427,7 +428,7 @@ def make_handler(store, code, run_ctx=None):
             if self.path == "/api/event":
                 self._json(store.event(str(body.get("name", "?"))[:24], body.get("event") or {}))
             elif self.path == "/api/action":
-                self._json(store.action(body.get("action") or {}))
+                self._json(store.action(body.get("action") or {}, me=str(body.get("me") or "")[:24]))
             elif self.path in ("/api/run_new", "/api/run_restore"):
                 import runs
                 if run_ctx is None or not self._local():
@@ -515,7 +516,7 @@ class Session:
             except OSError as e:
                 raise RuntimeError(f"Port {self.port} ist belegt – läuft der Tracker schon? ({e})")
             threading.Thread(target=srv.serve_forever, daemon=True).start()
-            self.ui_url = f"http://localhost:{self.port}"
+            self.ui_url = f"http://localhost:{self.port}/?me={urllib.parse.quote(name)}"
             self.link, self.link_ok = f"Server läuft auf Port {self.port}", True
             if solo:
                 self.link = "Einzelspieler – nur auf diesem PC"
@@ -528,7 +529,7 @@ class Session:
             if not host:
                 raise RuntimeError("Bitte die IP des Hosts angeben.")
             url = f"http://{host}:{self.port}/api/event"
-            self.ui_url = f"http://{host}:{self.port}"
+            self.ui_url = f"http://{host}:{self.port}/?me={urllib.parse.quote(name)}"
             q = queue.Queue()
 
             def sender():

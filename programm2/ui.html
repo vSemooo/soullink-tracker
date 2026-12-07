@@ -248,7 +248,7 @@ let FLASH=[];
 function flash(t){FLASH.push({t,until:Date.now()+6000});renderToast();setTimeout(renderToast,6100)}
 function renderToast(){FLASH=FLASH.filter(f=>f.until>Date.now());$('toast').innerHTML=FLASH.map(f=>`<div class="al bad"><span><b>Hat nicht geklappt:</b> ${esc(f.t)}</span></div>`).join('')}
 async function post(action){
-  try{const j=await (await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:store.get('sl_code',''),action})})).json();
+  try{const j=await (await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:store.get('sl_code',''),me:ME,action})})).json();
     if(j.error)flash(j.error)}catch(e){flash('Host nicht erreichbar.')}
   load()}
 function hpBar(m){if(m.hp==null||!m.maxhp)return `<div class="hp"><i class="u" style="width:100%"></i></div><div class="hpt">KP ?</div>`;
@@ -284,6 +284,8 @@ function alertsHtml(){let h='';
     if(pr.kind==='shiny'){const nm=esc(pr.mon.nick||spName(pr.mon.species));const ot=pr.slot==='p1'?'p2':'p1';
       const opts=(pr.cands||[]).map(l=>{const a=S.areas.find(x=>x.label===l);if(!a)return '';const e=a[pr.slot],o=a[ot];
         return `<option value="${l}">${esc(a.name)}: ${esc(e?e.name:'?')}${o&&!S.solo?' + '+esc(o.name):''}</option>`}).join('');
+      const own=S.solo||(S.players[pr.slot]?.name||'').toLowerCase()===ME;
+      if(!own){h+=`<div class="al q shiny"><span>✨ <b>${esc(S.players[pr.slot]?.name)}</b> hat ein Shiny gefangen: <b>${nm}</b> und entscheidet gerade, welches Paar es ersetzt.</span></div>`;continue}
       h+=`<div class="al q shiny"><span>✨ <b>${esc(S.players[pr.slot]?.name)}</b> hat ein Shiny gefangen: <b>${nm}</b>. Welches Paar soll es ersetzen?</span>
         <select data-prsel="${esc(pr.id)}" style="width:auto;max-width:260px">${opts}</select>
         <button class="btn pri" data-pr="${esc(pr.id)}" data-d="swap">Ersetzen</button><button class="btn" data-pr="${esc(pr.id)}" data-d="keep">Nicht tauschen</button></div>`;continue}
@@ -307,6 +309,7 @@ function playerCard(k){const p=S.players[k];
     ${v.length>1||openVio===k?`<div class="vlist">${v.map(x=>`<div><b>${esc(x.t||x)}</b>${x.tip?` <em>→ ${esc(x.tip)}</em>`:''}</div>`).join('')}</div>`:''}
     ${p.challenge===false?`<div class="chal">⏳ Challenge startet mit der ersten wilden Begegnung <button class="btn" data-startch="${k}">Jetzt starten</button></div>`:''}</div>`}
 let openVio=null;
+const ME=(new URLSearchParams(location.search).get('me')||'').toLowerCase();
 // Orden-Bilder werden wie die Pokémon-Bilder live von PokeAPI/sprites geladen (nicht im Repo)
 const KALOS=[43,44,45,46,47,48,49,50];
 const BADGE_SET={platin:[25,26,27,28,29,30,31,32],   // Sinnoh
