@@ -181,6 +181,17 @@ table.stats tr.sum td{color:var(--mute)}
 .runline{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line2)}
 @media(max-width:1150px){.body{grid-template-columns:64px minmax(0,1fr) 300px}.body.noaside{grid-template-columns:64px minmax(0,1fr)}nav button span,nav .cnt,nav .foot{display:none}nav button{justify-content:center}}
 @media(max-width:860px){.body,.body.noaside{grid-template-columns:minmax(0,1fr)}nav{flex-direction:row;overflow:auto;border-right:0;border-bottom:1px solid var(--line2);padding:6px}aside{border-left:0}body{overflow:auto}.app{height:auto}.players,.dgrid{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}.pair{grid-template-columns:minmax(0,1fr) 70px minmax(0,1fr)}}
+.tt{border-collapse:separate;border-spacing:2px;font-size:12px;margin-top:6px}
+.tt th,.tt td{width:34px;height:28px;text-align:center;padding:0;border-radius:5px}
+.tt td{background:#151a28;color:#6b7490;font-weight:600}
+.tt td.x2{background:#1f5f3a;color:#c9f7da}.tt td.x5{background:#5c2330;color:#ffc9d2}.tt td.x0{background:#0b0d14;color:#ff8da1;outline:1px solid #3a2030}
+.tt th.ty{writing-mode:vertical-rl;transform:rotate(180deg);height:70px;width:34px;font-weight:600;cursor:pointer}
+.tt th.tl{text-align:right;padding-right:8px;width:auto;white-space:nowrap;font-weight:600;cursor:pointer}
+.tt .chipT{display:inline-block;padding:2px 8px;border-radius:6px;color:#fff;font-size:11.5px;text-shadow:0 1px 1px #0006}
+.tt tr:hover td,.tt td.hc{filter:brightness(1.35)}.tt .sel td{box-shadow:inset 0 0 0 2px var(--gold)}
+.tt td.selc{box-shadow:inset 0 0 0 2px var(--gold)}
+.ttleg{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mut,#8a93ad);margin:6px 0 2px}
+.ttleg b{display:inline-block;width:22px;height:16px;border-radius:4px;vertical-align:-3px;margin-right:5px}
 </style>
 </head>
 <body>
@@ -256,7 +267,7 @@ function hpBar(m){if(m.hp==null||!m.maxhp)return `<div class="hp"><i class="u" s
 function statusTxt(st){if(!st)return '';if(st&7)return 'SLF';if(st&128)return 'GIF';if(st&8)return 'GIF';if(st&16)return 'BRT';if(st&32)return 'GFR';if(st&64)return 'PAR';return ''}
 
 /* ---------- Navigation ---------- */
-const PAGES=[['team','Team','◆'],['gebiete','Gebiete','▤'],['box','Box','▦'],['friedhof','Friedhof','✝'],['details','Details','≡'],['run','Run','↻']];
+const PAGES=[['team','Team','◆'],['gebiete','Gebiete','▤'],['box','Box','▦'],['friedhof','Friedhof','✝'],['details','Details','≡'],['typen','Typen','◈'],['run','Run','↻']];
 function renderNav(){const c=S.counts||{};const cnt={gebiete:S.areas.length||'',friedhof:c.tot||''};
   $('nav').innerHTML=PAGES.map(([k,l,ic])=>`<button class="${page===k?'on':''}" data-page="${k}" title="${l}"><i>${ic}</i><span>${l}</span>${cnt[k]?`<span class="cnt">${cnt[k]}</span>`:''}</button>`).join('')+
     `<div class="foot">${esc(S.solo?'Nuzlocke':'Soul Link')} · ${esc(G.title?'Pokémon '+G.title:'')}<br>Version 2</div>`}
@@ -436,6 +447,27 @@ function monOpts(k){const p=S.players[k];const fr=(p&&p.free)||[];
   const own=fr.length?`<optgroup label="Aus Team/Box von ${esc(p.name)}">${fr.map(m=>`<option value="p:${m.pid}">${esc(m.nick||spName(m.species))} Lv. ${esc(m.level)}${m.where?' – '+esc(m.where):' – noch keinem Gebiet zugeordnet'}</option>`).join('')}</optgroup>`:'';
   return own+`<optgroup label="Alle Pokémon (für Flucht/Besiegt)"><option value="0">– unbekannt –</option>${G.species.map((s,i)=>i?`<option value="${i}">${esc(s)}</option>`:'').join('')}</optgroup>`}
 
+
+/* ---------- Typentabelle ---------- */
+const TY_NAMES=['Normal','Kampf','Flug','Gift','Boden','Gestein','Käfer','Geist','Stahl','Feuer','Wasser','Pflanze','Elektro','Psycho','Eis','Drache','Unlicht','Fee'];
+const TY_COL=['#9a9a7a','#b8322a','#8f84d9','#9441a0','#d1b25e','#b09a3c','#9cad25','#6c5894','#a8a8c0','#e8762c','#5c86e8','#6cb84a','#e8c52c','#e85584','#8bcfcf','#6c3cf0','#6c5848','#e095b0'];
+// Angreifer -> {Verteidiger: Faktor}  (Gen. 6+; Gen. 4/5 siehe unten)
+const TY_EFF={0:{5:.5,7:0,8:.5},1:{0:2,2:.5,3:.5,5:2,6:.5,7:0,8:2,13:.5,14:2,16:2,17:.5},2:{1:2,5:.5,6:2,8:.5,11:2,12:.5},
+ 3:{3:.5,4:.5,5:.5,7:.5,8:0,11:2,17:2},4:{2:0,3:2,5:2,6:.5,8:2,9:2,11:.5,12:2},5:{1:.5,2:2,4:.5,6:2,8:.5,9:2,14:2},
+ 6:{1:.5,2:.5,3:.5,7:.5,8:.5,9:.5,11:2,13:2,16:2,17:.5},7:{0:0,7:2,13:2,16:.5},8:{5:2,8:.5,9:.5,10:.5,12:.5,14:2,17:2},
+ 9:{5:.5,6:2,8:2,9:.5,10:.5,11:2,14:2,15:.5},10:{4:2,5:2,9:2,10:.5,11:.5,15:.5},11:{2:.5,3:.5,4:2,5:2,6:.5,8:.5,9:.5,10:2,11:.5,15:.5},
+ 12:{2:2,4:0,10:2,11:.5,12:.5,15:.5},13:{1:2,3:2,8:.5,13:.5,16:0},14:{2:2,4:2,8:.5,9:.5,10:.5,11:2,14:.5,15:2},
+ 15:{8:.5,15:2,17:0},16:{1:.5,7:2,13:2,16:.5,17:.5},17:{1:2,3:.5,8:.5,9:.5,15:2,16:2}};
+let ttSel=null;
+function tyEff(a,d,gen6){if(!gen6&&(a===7||a===16)&&d===8)return .5;const e=TY_EFF[a];return e&&e[d]!==undefined?e[d]:1}
+function renderTypen(){const gen6=['x','y'].includes(G.game);const T=gen6?[...Array(18).keys()]:[...Array(17).keys()];
+  const chip=i=>`<span class="chipT" style="background:${TY_COL[i]}">${TY_NAMES[i]}</span>`;
+  const cell=(a,d)=>{const f=tyEff(a,d,gen6);const c=f===2?'x2':f===.5?'x5':f===0?'x0':'';const t=f===2?'2':f===.5?'½':f===0?'0':'';
+    return `<td class="${c}${ttSel&&ttSel.d===d?' selc':''}" title="${TY_NAMES[a]} → ${TY_NAMES[d]}: ×${f===.5?'½':f}">${t}</td>`};
+  $('main').innerHTML=`<h2 class="sec"><span>Typentabelle</span><span class="sub">${gen6?'ab Generation 6 (mit Fee)':'Generation 4/5 (ohne Fee, Stahl widersteht Geist & Unlicht)'}</span></h2>
+    <div class="card" style="overflow:auto"><div class="ttleg"><span><b style="background:#1f5f3a"></b>sehr effektiv (×2)</span><span><b style="background:#5c2330"></b>nicht sehr effektiv (×½)</span><span><b style="background:#0b0d14;outline:1px solid #3a2030"></b>keine Wirkung (×0)</span><span>Zeile = Angriff, Spalte = verteidigendes Pokémon · Typ anklicken zum Markieren</span></div>
+    <table class="tt"><tr><th class="tl">Angriff ↓ / Verteidiger →</th>${T.map(d=>`<th class="ty" data-ttd="${d}">${chip(d)}</th>`).join('')}</tr>
+    ${T.map(a=>`<tr class="${ttSel&&ttSel.a===a?'sel':''}"><th class="tl" data-tta="${a}">${chip(a)}</th>${T.map(d=>cell(a,d)).join('')}</tr>`).join('')}</table></div>`}
 /* ---------- Box ---------- */
 function natInfo(n){if(n==null)return null;const up=1+((n/5)|0),dn=1+(n%5);return {name:(G.natures||[])[n]||('Wesen '+n),up:up===dn?null:up,dn:up===dn?null:dn}}
 const STN=['KP','Angriff','Verteidigung','Initiative','Sp.-Angriff','Sp.-Vert.'],SORD=[0,1,2,4,5,3];
@@ -521,7 +553,7 @@ const RULES_SOLO=['Nur die erste Begegnung pro Gebiet zählt.','Dupes-Klausel: s
 /* ---------- Gesamt ---------- */
 function render(){if(!S)return;buildColors();renderTop();renderNav();
   const ae=document.activeElement;const busySel=ae&&$('main').contains(ae)&&ae.tagName==='SELECT';
-  if(!busySel)({team:renderTeam,gebiete:renderGebiete,box:renderBox,friedhof:renderFriedhof,details:renderDetails,run:renderRun}[page]||renderTeam)();
+  if(!busySel)({team:renderTeam,gebiete:renderGebiete,box:renderBox,friedhof:renderFriedhof,details:renderDetails,typen:renderTypen,run:renderRun}[page]||renderTeam)();
   renderAside();
   $('ruleslist').innerHTML=(S.solo?RULES_SOLO:RULES_SL).concat(['x','y'].includes(G.game)?RULES_XY:[]).map(r=>`<li>${esc(r)}</li>`).join('');
   $('newruntxt').textContent=RUNS.current?`Run ${RUNS.current.nr||''} wird archiviert und kann unter „Run“ jederzeit zurückgeholt werden. Der neue Run bekommt die nächste Nummer.`:''}
@@ -563,6 +595,8 @@ document.addEventListener('click',ev=>{
   else if(ds.act==='gameover')post({type:'gameover_clear'});
   else if(ds.act==='samesave')post({type:'same_save'});
 });
+document.addEventListener('click',ev=>{const t=ev.target.closest('[data-tta],[data-ttd]');if(!t)return;
+  const k=t.dataset.tta!==undefined?'a':'d',v=+(t.dataset.tta??t.dataset.ttd);ttSel=ttSel&&ttSel[k]===v?null:{[k]:v};renderTypen()});
 document.addEventListener('change',ev=>{const t=ev.target,ds=t.dataset;
   if(ds.dv){DV[ds.dv]=t.checked;store.set('v2_detail',DV);render()}
   else if(ds.here!==undefined){post({type:'here',slot:ds.here,label:t.value===''?null:+t.value});t.blur()}
