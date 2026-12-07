@@ -889,6 +889,52 @@ class Run:
                 self.s["new_save"] = None
         elif t == "gameover_clear":
             self.s["gameover"] = None
+        elif t == "manual_enc" and act.get("pid") not in (None, "", 0):
+            # echtes Pokémon aus Team/Box nachtragen (auch wenn es woanders nur als Zusatz steht)
+            if slot not in ("p1", "p2"):
+                return {"error": "Spieler fehlt"}
+            pid = int(act["pid"])
+            p = self.s["players"].get(slot, {})
+            mon = next((m for m in (p.get("team") or []) + (p.get("box") or []) if m.get("pid") == pid), None)
+            if not mon:
+                return {"error": "Pokémon nicht mehr in Team/Box"}
+            fa, fsl = self.find_pid(pid)
+            if fa is not None and fsl is not None:
+                return {"error": f"{self.species_name(mon['species'])} zählt schon in {fa['name']} – dort verschieben"}
+            ar = self.area(int(act["label"]))
+            if ar.get(slot):
+                return {"error": f"In {ar['name']} hat {p.get('name')} schon einen Eintrag"}
+            ar[slot] = self.take_extra(slot, pid) or self.make_enc(mon, "gefangen")
+            ar[slot].pop("from_here", None)
+            self.log(slot, f"Manuell eingetragen: {ar[slot]['name']} in {ar['name']}.")
+        elif t == "move" and a:
+            # Eintrag oder Zusatz-Eintrag in ein anderes Gebiet verschieben
+            dst = self.area(int(act["label"]))
+            if act.get("index") is not None:
+                i = int(act["index"])
+                if not 0 <= i < len(a["extra"]):
+                    return {"error": "Eintrag nicht gefunden"}
+                x = a["extra"][i]
+                sl = x["slot"]
+                if dst.get(sl):
+                    return {"error": f"In {dst['name']} gibt es schon einen Eintrag"}
+                a["extra"].pop(i)
+                e = {k: v for k, v in x.items() if k not in ("slot", "note")}
+                if e.get("result") == "laufend":
+                    e["result"] = "gefangen"
+            else:
+                sl = slot
+                e = a.get(sl)
+                if not e:
+                    return {"error": "Eintrag nicht gefunden"}
+                if dst.get(sl):
+                    return {"error": f"In {dst['name']} gibt es schon einen Eintrag"}
+                a[sl] = None
+            dst[sl] = e
+            self.log(sl, f"Manuell: {e['name']} von {a['name']} nach {dst['name']} verschoben.")
+            if not a.get("p1") and not a.get("p2") and not a.get("extra") and a["label"] != STARTER_LABEL:
+                self.s["areas"].pop(str(a["label"]), None)
+            self._partner_effects(dst)
         elif t == "manual_enc":
             ar = self.area(int(act["label"]))
             mon = {"species": int(act["species"]), "level": act.get("level"), "pid": -int(time.time() * 1000) % 10**9}
@@ -1081,8 +1127,21 @@ def view(run):
         counts[r["status"]] = counts.get(r["status"], 0) + 1
     deaths = {k: sum(1 for a in s["areas"].values() for e in [a.get(k)]
                      if e and e.get("dead") and e.get("dead_cause") != "Seelenband") for k in ("p1", "p2")}
+    def free_list(k, p):
+        """Eigene Pokémon aus Team/Box, die (noch) keinem Gebiet richtig zählen – fürs Nachtragen."""
+        out = []
+        for m in (p.get("team") or []) + (p.get("box") or []):
+            if m.get("is_egg") or not m.get("species"):
+                continue
+            fa, fsl = run.find_pid(m["pid"])
+            if fa is not None and fsl is not None:
+                continue
+            ex = next((x for x in (fa or {}).get("extra", []) if x.get("pid") == m["pid"]), None) if fa else None
+            out.append({"pid": m["pid"], "species": m["species"], "level": m.get("level"),
+                        "nick": m.get("nick"), "where": f"{fa['name']}, {ex.get('note') or 'zählt nicht'}" if ex else ""})
+        return out
     players = {k: dict(p, cap=caps_view.get(k), challenge=run.started(k), violations=pw.get(k, []),
-                       deaths=deaths.get(k, 0)) for k, p in s["players"].items()}
+                       deaths=deaths.get(k, 0), free=free_list(k, p)) for k, p in s["players"].items()}
     return {"players": players, "areas": areas, "warnings": warnings, "prompts": s["prompts"],
             "log": s["log"][-80:], "settings": st, "gameover": s["gameover"], "counts": counts, "now": time.time(),
             "game": s.get("game"), "solo": bool(s.get("solo")),

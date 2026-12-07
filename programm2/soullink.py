@@ -358,9 +358,24 @@ class RunStore:
                 self.save()
             return r
 
+    UNDO_TYPES = {"set_result", "set_dead", "reroll", "promote", "set_species", "clear_slot", "manual_enc", "move",
+                  "override", "prompt", "start_challenge", "badges"}
+
     def action(self, act, me=""):
         with self.lock:
+            if act.get("type") == "undo":
+                if not getattr(self, "undo", None):
+                    return {"error": "Nichts zum Rückgängigmachen"}
+                state, what = self.undo.pop()
+                self.run = rules.Run(state, GAMEDATAS.get(state.get("game"), GAMEDATA))
+                self.run.log(None, f"Rückgängig: {what}")
+                self.save()
+                return {}
+            before = json.dumps(self.run.s) if act.get("type") in self.UNDO_TYPES else None
             r = self.run.action(act, me=me)
+            if before is not None and not (r or {}).get("error"):
+                last = self.run.s["log"][-1]["text"] if self.run.s.get("log") else act.get("type")
+                self.undo = (getattr(self, "undo", None) or [])[-19:] + [(json.loads(before), last)]
             self.save()
             return r
 

@@ -409,24 +409,32 @@ function renderGebiete(){
     const menu=open?`<tr><td colspan="${ks.length+3}"><div class="menu">${ks.map(k=>{const e=a[k];if(!e)return `<div class="r"><b>${n(k)}:</b><span class="sub">kein Eintrag</span></div>`;
       return `<div class="r"><b>${n(k)}:</b><select data-res="${esc(key)}|${k}">${Object.keys(RES).map(r=>`<option value="${r}"${r===e.result?' selected':''}>${RES[r]}</option>`).join('')}</select>
         <button class="btn" data-dead="${esc(key)}|${k}|${e.dead?0:1}">${e.dead?'Wiederbeleben':'Als tot markieren'}</button>
-        <button class="btn" data-reroll="${esc(key)}|${k}">Reroll (zählt nicht)</button><button class="btn dng" data-clear="${esc(key)}|${k}">Löschen</button>
+        <button class="btn" data-reroll="${esc(key)}|${k}">Reroll (zählt nicht)</button><button class="btn" data-move="${esc(key)}|${k}|">Verschieben ↓</button><button class="btn dng" data-clear="${esc(key)}|${k}">Löschen</button>
         <select data-sp="${esc(key)}|${k}"><option value="">Pokémon ändern …</option>${G.species.map((s,i)=>i?`<option value="${i}">${esc(s)}</option>`:'').join('')}</select></div>`}).join('')}
-      ${(a.extra||[]).length?`<div class="r" style="display:grid;gap:6px"><b>Weitere Begegnungen (zählen nicht):</b>${a.extra.map((x,i)=>`<div class="r"><span>${esc(S.players[x.slot]?.name||x.slot)}: ${esc(x.nick||x.name)} Lv. ${esc(x.level)} <span class="sub">(${esc(x.note||'extra')}, ${esc(RES[x.result]||x.result)})</span></span><button class="btn" data-promote="${esc(key)}|${i}">Doch zählen</button></div>`).join('')}</div>`:''}
+      ${(a.extra||[]).length?`<div class="r" style="display:grid;gap:6px"><b>Weitere Begegnungen (zählen nicht):</b>${a.extra.map((x,i)=>`<div class="r"><span>${esc(S.players[x.slot]?.name||x.slot)}: ${esc(x.nick||x.name)} Lv. ${esc(x.level)} <span class="sub">(${esc(x.note||'extra')}, ${esc(RES[x.result]||x.result)})</span></span><button class="btn" data-promote="${esc(key)}|${i}">Doch zählen</button><button class="btn" data-move="${esc(key)}||${i}">Verschieben ↓</button></div>`).join('')}</div>`:''}
+      <div class="r"><b>Verschieben nach:</b><select id="mv_kind_${esc(key)}" style="width:auto">${kindOpts((mvSel[key]||{}).kind)}</select><select id="mv_loc_${esc(key)}" style="width:auto;max-width:240px">${locOpts((mvSel[key]||{}).loc??(a.label>=0&&a.label<1000?a.label:null))}</select><span class="sub">dann beim Eintrag „Verschieben ↓“ klicken</span></div>
       <div class="r"><b>Status:</b><select data-ovr="${esc(key)}"><option value="">automatisch</option>${Object.entries(STAT()).map(([s,l])=>`<option value="${s}"${a.override===s?' selected':''}>${l}</option>`).join('')}</select></div></div></td></tr>`:'';
     return `<tr><td><span class="sw" style="--c:${a.status==='verbunden'?colOf(a):'transparent'}"></span>${esc(a.name)}</td>${ks.map(k=>`<td>${cell(a,k)}</td>`).join('')}
       <td><span class="stt ${a.status}">${esc(STAT()[a.status]||a.status)}</span></td><td><button class="btn" data-open="${esc(key)}">${open?'Schließen':'Bearbeiten'}</button></td></tr>${menu}`}).join('')}</tbody></table>`;
   const ae=document.activeElement;const keepForm=ae&&$('manualform')&&$('manualform').contains(ae);
   const formHtml=keepForm?null:`<div class="card form" id="manualform"><h2 class="sec" style="margin:0"><span>Begegnung nachtragen</span></h2>
-    <span class="sub">Für Begegnungen, die der Tracker nicht gesehen hat (z. B. weggelaufen).</span>
-    <label>Spieler<select id="m_slot">${ks.filter(k=>S.players[k]).map(k=>`<option value="${k}">${n(k)}</option>`).join('')}</select></label>
+    <span class="sub">Für Begegnungen, die der Tracker nicht gesehen hat. Eigene Pokémon stehen oben in der Liste – dann wird das echte übernommen.</span>
+    <label>Spieler<select id="m_slot">${ks.filter(k=>S.players[k]).map(k=>`<option value="${k}"${k===mSel.slot?' selected':''}>${n(k)}</option>`).join('')}</select></label>
+    <label>Pokémon<input type="search" data-q="m_sp" placeholder="Pokémon suchen …"><select id="m_sp">${monOpts(mSel.slot&&S.players[mSel.slot]?mSel.slot:ks.find(k=>S.players[k]))}</select></label>
+    <label>Art<select id="m_kind">${kindOpts()}</select></label>
     <label>Gebiet<input type="search" data-q="m_loc" placeholder="Gebiet suchen …"><select id="m_loc">${locOpts(mSel.loc)}</select></label>
-    <label>Pokémon<input type="search" data-q="m_sp" placeholder="Pokémon suchen …"><select id="m_sp"><option value="0">– unbekannt –</option>${G.species.map((s,i)=>i?`<option value="${i}">${esc(s)}</option>`:'').join('')}</select></label>
     <label>Ergebnis<select id="m_res"><option value="geflohen">weggelaufen</option><option value="besiegt">besiegt</option><option value="gefangen">gefangen</option></select></label>
     <button class="btn pri" data-act="manual"${ks.some(k=>S.players[k])?'':' disabled'}>Eintragen</button></div>`;
-  const head=alertsHtml()+`<h2 class="sec"><span>Gebiete</span><span class="chips">${F.map(([k,l])=>`<button class="fchip${filter===k?' on':''}" data-f="${k}">${l}${k!=='alle'&&c[k]?' '+c[k]:''}</button>`).join('')}</span></h2>`;
+  const head=alertsHtml()+`<h2 class="sec"><span>Gebiete <button class="btn" data-act="undo" title="Letzte Änderung per Hand zurücknehmen" style="margin-left:10px">↶ Rückgängig</button></span><span class="chips">${F.map(([k,l])=>`<button class="fchip${filter===k?' on':''}" data-f="${k}">${l}${k!=='alle'&&c[k]?' '+c[k]:''}</button>`).join('')}</span></h2>`;
   if(keepForm){$('gtable').innerHTML=t;return}
   $('main').innerHTML=head+`<div class="grid2"><div id="gtable">${t}</div><div>${formHtml}</div></div>`}
 let mSel={};
+const KIND_OFF={g:0,s:1000,c:200000};      // Gebiet / Static / Geschenk
+const mvSel={};
+function kindOpts(v){return [['g','Gebiet'],['s','Static'],['c','Geschenk']].map(([k,l])=>`<option value="${k}"${k===v?' selected':''}>${l}</option>`).join('')}
+function monOpts(k){const p=S.players[k];const fr=(p&&p.free)||[];
+  const own=fr.length?`<optgroup label="Aus Team/Box von ${esc(p.name)}">${fr.map(m=>`<option value="p:${m.pid}">${esc(m.nick||spName(m.species))} Lv. ${esc(m.level)}${m.where?' – '+esc(m.where):' – noch keinem Gebiet zugeordnet'}</option>`).join('')}</optgroup>`:'';
+  return own+`<optgroup label="Alle Pokémon (für Flucht/Besiegt)"><option value="0">– unbekannt –</option>${G.species.map((s,i)=>i?`<option value="${i}">${esc(s)}</option>`:'').join('')}</optgroup>`}
 
 /* ---------- Box ---------- */
 function natInfo(n){if(n==null)return null;const up=1+((n/5)|0),dn=1+(n%5);return {name:(G.natures||[])[n]||('Wesen '+n),up:up===dn?null:up,dn:up===dn?null:dn}}
@@ -547,7 +555,11 @@ document.addEventListener('click',ev=>{
   else if(ds.dead){const [a,k,v]=ds.dead.split('|');post({type:'set_dead',area:a,slot:k,dead:v==='1'})}
   else if(ds.clear){const [a,k]=ds.clear.split('|');post({type:'clear_slot',area:a,slot:k})}
   else if(ds.pr){const sel=document.querySelector(`[data-prsel="${ds.pr}"]`);post({type:'prompt',id:ds.pr,decision:ds.d,label:sel?+sel.value:null})}
-  else if(ds.act==='manual'){post({type:'manual_enc',slot:$('m_slot').value,label:+$('m_loc').value,species:+$('m_sp').value,result:$('m_res').value});document.activeElement.blur()}
+  else if(ds.act==='manual'){const v=$('m_sp').value,lab=+$('m_loc').value+KIND_OFF[$('m_kind').value];
+    post(v.startsWith('p:')?{type:'manual_enc',slot:$('m_slot').value,label:lab,pid:+v.slice(2)}:{type:'manual_enc',slot:$('m_slot').value,label:lab,species:+v,result:$('m_res').value});document.activeElement.blur()}
+  else if(ds.act==='undo'){post({type:'undo'})}
+  else if(ds.move){const [a,k,i]=ds.move.split('|');const lab=+$('mv_loc_'+a).value+KIND_OFF[$('mv_kind_'+a).value];
+    post(i!==undefined&&i!==''?{type:'move',area:a,index:+i,label:lab}:{type:'move',area:a,slot:k,label:lab})}
   else if(ds.act==='gameover')post({type:'gameover_clear'});
   else if(ds.act==='samesave')post({type:'same_save'});
 });
@@ -559,6 +571,8 @@ document.addEventListener('change',ev=>{const t=ev.target,ds=t.dataset;
   else if(ds.ovr)post({type:'override',area:ds.ovr,status:t.value});
   else if(t.id==='code')store.set('sl_code',t.value.trim());
   else if(t.id==='m_loc')mSel.loc=+t.value;
+  else if(t.id==='m_slot'){mSel.slot=t.value;$('m_sp').innerHTML=monOpts(t.value)}
+  else if(t.id&&t.id.startsWith('mv_')){const [,f,...r]=t.id.split('_');const key=r.join('_');mvSel[key]=mvSel[key]||{};mvSel[key][f]=f==='loc'?+t.value:t.value}
 });
 document.addEventListener('input',ev=>{const t=ev.target;
   const sel=t.dataset.q?$(t.dataset.q):t.dataset.hq?document.querySelector(`[data-here="${t.dataset.hq}"]`):null;if(!sel)return;
