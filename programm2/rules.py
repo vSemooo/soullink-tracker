@@ -318,6 +318,45 @@ class Run:
             self._partner_effects_all()
         return n
 
+    def live_pairs(self, slot):
+        """Gebiete, deren Seelenband-Paar gerade lebt (beide gefangen, keiner tot) – Kandidaten für den Shiny-Tausch."""
+        out = []
+        for a in self.s["areas"].values():
+            e, o = a.get(slot), a.get(self.other(slot))
+            if not e or e.get("dead") or e.get("result") != "gefangen":
+                continue
+            if not self.s.get("solo") and (not o or o.get("dead") or o.get("result") != "gefangen"):
+                continue
+            out.append(a["label"])
+        return out
+
+    def ask_shiny_swap(self, slot, a, x):
+        """Shiny-Regel: ein Shiny darf jedes Paar ersetzen, das es beim Fang gibt -> Spieler entscheidet."""
+        cands = self.live_pairs(slot)
+        self.log(slot, f"✨ {x['name']} (Shiny) gefangen! Es darf ein bestehendes Paar ersetzen.")
+        if not cands:
+            return
+        self.s["prompts"].append({"id": f"shiny{x['pid']}", "kind": "shiny", "slot": slot, "pid": x["pid"],
+                                  "label": a["label"], "mon": {"species": x["species"], "nick": x.get("nick")},
+                                  "cands": cands, "t": time.time()})
+
+    def shiny_swap(self, pr, target):
+        slot = pr["slot"]
+        src = self.s["areas"].get(str(pr["label"]))
+        dst = self.s["areas"].get(str(target))
+        if not src or not dst or target not in pr.get("cands", []):
+            return {"error": "Dieses Paar gab es beim Fang nicht"}
+        x = next((y for y in src["extra"] if y.get("pid") == pr["pid"] and y.get("slot") == slot), None)
+        old = dst.get(slot)
+        if not x or not old or old.get("dead"):
+            return {"error": "Tausch nicht mehr möglich"}
+        src["extra"].remove(x)
+        dst["extra"].append({"slot": slot, **old, "note": "durch Shiny ersetzt"})
+        dst[slot] = {k: v for k, v in x.items() if k not in ("slot", "note")}
+        self.log(slot, f"✨ Shiny-Tausch: {dst[slot]['name']} ersetzt {old['name']} in {dst['name']} – "
+                       f"{old['name']} zählt nicht mehr.")
+        return {}
+
     def _partner_effects_all(self):
         for a in self.s["areas"].values():
             try:
@@ -584,6 +623,8 @@ class Run:
             for x in a["extra"]:
                 if x["slot"] == slot and x["pid"] in pids and x["result"] == "laufend":
                     x["result"] = res
+                    if res == "gefangen" and x.get("note") == "Shiny":
+                        self.ask_shiny_swap(slot, a, x)
             if res == "verloren":
                 self.s["gameover"] = {"slot": slot, "t": time.time()}
                 self.log(slot, f"{p['name']} hat einen Kampf verloren (alle Pokémon besiegt) – Game Over nach Nuzlocke-Regeln!")
@@ -814,7 +855,15 @@ class Run:
             a["override"] = act.get("status") or None
         elif t == "prompt":
             pr = next((x for x in self.s["prompts"] if x["id"] == act.get("id")), None)
-            if pr:
+            if pr and pr.get("kind") == "shiny":
+                if act.get("decision") == "swap":
+                    res = self.shiny_swap(pr, int(act.get("label")))
+                    if res.get("error"):
+                        return res
+                else:
+                    self.log(pr["slot"], f"✨ Shiny behalten ohne Tausch – es zählt als Extra.")
+                self.s["prompts"].remove(pr)
+            elif pr:
                 self.s["prompts"].remove(pr)
                 if act.get("decision") == "count":
                     label = pr["label"] if act.get("label") is None else int(act["label"])
@@ -1003,7 +1052,8 @@ def view(run):
     counted = {e["pid"] for a in s["areas"].values() for e in (a.get("p1"), a.get("p2")) if e}
     for a in s["areas"].values():
         for x in a.get("extra", []):
-            if x.get("note") in ("weitere Begegnung", "Dupe", "Fangort – bitte prüfen", "Horde – zählt nicht") \
+            if x.get("note") in ("weitere Begegnung", "Dupe", "Fangort – bitte prüfen", "Horde – zählt nicht",
+                                 "durch Shiny ersetzt") \
                     and x.get("result") == "gefangen" \
                     and x["pid"] not in counted:
                 banned[x["pid"]] = (x, a["name"])
@@ -1012,7 +1062,8 @@ def view(run):
             if m["pid"] in banned:
                 x, where = banned[m["pid"]]
                 grund = ("ist ein Dupe" if x["note"] == "Dupe" else "stammt aus einer Horde"
-                         if x["note"].startswith("Horde") else "war nicht die erste Begegnung")
+                         if x["note"].startswith("Horde") else "wurde durch ein Shiny ersetzt"
+                         if x["note"] == "durch Shiny ersetzt" else "war nicht die erste Begegnung")
                 pw[slot].append({"t": f"{m.get('nick') or x['name']} {grund}", "tip": "Zählt nicht – nicht benutzen."})
                 warnings.append(f"{p['name']}: {m.get('nick') or x['name']} ({where}) {grund} und zählt nicht – nicht benutzen.")
     known = {e["pid"] for a in s["areas"].values() for e in [a.get("p1"), a.get("p2")] + a.get("extra", []) if e}

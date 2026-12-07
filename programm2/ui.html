@@ -281,6 +281,12 @@ function alertsHtml(){let h='';
       ${RUNS.manage?'<button class="btn pri" data-dlg="newrun">Neuen Run starten</button>':''}<button class="btn" data-act="samesave">Ist derselbe Run</button></div>`}
   if(S.gameover)h+=`<div class="al bad"><span><b>Game Over:</b> ${esc(S.players[S.gameover.slot]?.name)} hat einen Kampf verloren. Nach Nuzlocke-Regeln ist der Run vorbei.</span><button class="btn" data-act="gameover">Weiterspielen</button></div>`;
   for(const pr of S.prompts){
+    if(pr.kind==='shiny'){const nm=esc(pr.mon.nick||spName(pr.mon.species));const ot=pr.slot==='p1'?'p2':'p1';
+      const opts=(pr.cands||[]).map(l=>{const a=S.areas.find(x=>x.label===l);if(!a)return '';const e=a[pr.slot],o=a[ot];
+        return `<option value="${l}">${esc(a.name)}: ${esc(e?e.name:'?')}${o&&!S.solo?' + '+esc(o.name):''}</option>`}).join('');
+      h+=`<div class="al q shiny"><span>✨ <b>${esc(S.players[pr.slot]?.name)}</b> hat ein Shiny gefangen: <b>${nm}</b>. Welches Paar soll es ersetzen?</span>
+        <select data-prsel="${esc(pr.id)}" style="width:auto;max-width:260px">${opts}</select>
+        <button class="btn pri" data-pr="${esc(pr.id)}" data-d="swap">Ersetzen</button><button class="btn" data-pr="${esc(pr.id)}" data-d="keep">Nicht tauschen</button></div>`;continue}
     const eggo=Object.entries(G.egg_givers||{}).map(([l,g])=>`<option value="${100000+(+l)}">${esc(g.startsWith('Ei')?g:'Ei von '+g)}</option>`).join('');
     h+=`<div class="al q"><span><b>${esc(S.players[pr.slot]?.name)}</b> hat <b>${esc(pr.mon.nick||spName(pr.mon.species))}</b> ohne Wildkampf bekommen (Geschenk, Ei, Tausch?).</span>
       <select data-prsel="${esc(pr.id)}" style="width:auto;max-width:220px">${locOpts(pr.label)}${eggo?`<optgroup label="Eier">${eggo}</optgroup>`:''}</select>
@@ -497,9 +503,9 @@ function renderRun(){const R=RUNS;
 let runMsg='';
 
 /* ---------- Regeln ---------- */
-const RULES_SL=['Nur die erste Begegnung pro Gebiet zählt.','Dupes-Klausel: Entwicklungslinien, die einer von euch schon gefangen hat (auch die Starter), zählen nicht – dann zählt die nächste Begegnung.','Shiny-Klausel: Shinys verbrauchen kein Gebiet.','Seelenband: Die Pokémon eines Gebiets sind verbunden und immer gemeinsam im Team oder gemeinsam in der Box.','Stirbt eines, ist auch der Partner tot. Fehlt einem die Begegnung (Flucht, besiegt), ist das Paar gesperrt.','Statics, Legendäre, Umherstreifer und Eier zählen als eigenes Gebiet. Geschenke zählen als Seelenband-Paar.','Level-Cap: kein Team-Pokémon über dem Level des nächsten Arenaleiters.','Die Challenge beginnt erst mit der ersten wilden Begegnung.','Ein Pokémon mit 0 KP gilt als tot.','Verliert einer einen Kampf (alle besiegt), ist der Run vorbei.'];
+const RULES_SL=['Nur die erste Begegnung pro Gebiet zählt.','Dupes-Klausel: Entwicklungslinien, die einer von euch schon gefangen hat (auch die Starter), zählen nicht – dann zählt die nächste Begegnung.','Shiny-Klausel: Shinys verbrauchen kein Gebiet und dürfen jedes Paar ersetzen, das es beim Fang gibt – der Partner behält sein Pokémon, das ersetzte zählt nicht mehr.','Seelenband: Die Pokémon eines Gebiets sind verbunden und immer gemeinsam im Team oder gemeinsam in der Box.','Stirbt eines, ist auch der Partner tot. Fehlt einem die Begegnung (Flucht, besiegt), ist das Paar gesperrt.','Statics, Legendäre, Umherstreifer und Eier zählen als eigenes Gebiet. Geschenke zählen als Seelenband-Paar.','Level-Cap: kein Team-Pokémon über dem Level des nächsten Arenaleiters.','Die Challenge beginnt erst mit der ersten wilden Begegnung.','Ein Pokémon mit 0 KP gilt als tot.','Verliert einer einen Kampf (alle besiegt), ist der Run vorbei.'];
 const RULES_XY=['Horden zählen nicht als Begegnung.','Freundessafari: die erste Begegnung zählt.','Das Gebiet erkennt der Tracker bei X/Y automatisch. Nur falls nicht, rechts von Hand wählen.'];
-const RULES_SOLO=['Nur die erste Begegnung pro Gebiet zählt.','Dupes-Klausel: schon gefangene Entwicklungslinien zählen nicht.','Shiny-Klausel: Shinys verbrauchen kein Gebiet.','Besiegte Pokémon sind tot.','Statics, Legendäre, Umherstreifer und Eier zählen als eigenes Gebiet.','Level-Cap: kein Team-Pokémon über dem Level des nächsten Arenaleiters.','Die Challenge beginnt erst mit der ersten wilden Begegnung.','Verlierst du einen Kampf (alle besiegt), ist der Run vorbei.'];
+const RULES_SOLO=['Nur die erste Begegnung pro Gebiet zählt.','Dupes-Klausel: schon gefangene Entwicklungslinien zählen nicht.','Shiny-Klausel: Shinys verbrauchen kein Gebiet und dürfen jedes bestehende Pokémon ersetzen.','Besiegte Pokémon sind tot.','Statics, Legendäre, Umherstreifer und Eier zählen als eigenes Gebiet.','Level-Cap: kein Team-Pokémon über dem Level des nächsten Arenaleiters.','Die Challenge beginnt erst mit der ersten wilden Begegnung.','Verlierst du einen Kampf (alle besiegt), ist der Run vorbei.'];
 
 /* ---------- Gesamt ---------- */
 function render(){if(!S)return;buildColors();renderTop();renderNav();
