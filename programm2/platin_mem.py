@@ -450,6 +450,7 @@ class EventTracker:
                     self.emit({"kind": "horde", "pids": [e["pid"] for e in b["enemy"]]})
                 if b["wild"] and b["enemy"] and {e["pid"] for e in b["enemy"]} <= self.caught_pids:
                     b["wild"] = False       # Rest des gerade beendeten Fangs (Pokédex/Spitzname), kein neuer Kampf
+                    b["rest"] = True
                 if b["wild"]:
                     st = info.get("status", 0)
                     lvl = b["enemy"][0].get("level") if b["enemy"] else None
@@ -513,6 +514,11 @@ class EventTracker:
                     res = "gefangen"        # z. B. beim Vorspulen war das Ergebnis-Feld schon weg
             if res is not None or not (b.get("announced") and b.get("wild")):
                 self.battle = None
+                if (b.get("announced") and not b.get("wild") and not b.get("rest")
+                        and b.get("type", 0) & BATTLE_TYPE_TRAINER
+                        and not b.get("type", 0) & (BATTLE_TYPE_LINK | BATTLE_TYPE_CATCH_TUTORIAL)):
+                    self.emit({"kind": "trainerkampf_ende", "map": b.get("map"),
+                               "verloren": bool(b.get("wipe")) or RESULTS.get(b.get("result")) == "verloren"})
                 if RESULTS.get(b.get("result")) == "verloren" and not b.get("wipe"):
                     b["wipe"] = True
                     self.emit({"kind": "niederlage", "map": b.get("map"), "trainer": not b.get("wild", True)})

@@ -407,6 +407,13 @@ class Run:
                     out.add(self.fam_of(e))
         return out
 
+    def tut_done(self, slot):
+        """Fang-Tutorial (X/Y) schon erledigt? Einmal Bälle gesehen oder schon echte Gebiets-Begegnungen."""
+        if self.s["players"].get(slot, {}).get("tut_done"):
+            return True
+        return any(a.get(slot) and a.get("label") != STARTER_LABEL and not a[slot].get("gift")
+                   for a in self.s["areas"].values())
+
     def started(self, slot):
         """Hat die Nuzlocke-Challenge für diesen Spieler schon begonnen?"""
         if not self.s["settings"].get("late_start", True):
@@ -502,13 +509,22 @@ class Run:
                             self.apply(name, {"kind": "ko", "mon": m})
             return {}
 
-        if k == "begegnung_start" and not p.get("started") and ev.get("balls") is False and ev.get("mons"):
+        if k == "begegnung_start" and ev.get("balls") is True:
+            p["tut_done"] = True
+        if k == "trainerkampf_ende":
+            have_starter = (self.area(STARTER_LABEL, create=False) or {}).get(slot) or p.get("team")
+            if not self.started(slot) and have_starter and st.get("late_start", True):
+                p["started"] = True
+                self.log(slot, f"Erster Trainerkampf vorbei – ab jetzt läuft die Nuzlocke-Challenge für {p['name']}.")
+            return {}
+
+        if k == "begegnung_start" and ev.get("balls") is False and ev.get("mons") and not self.tut_done(slot):
             # X/Y: noch keine Pokébälle = Fang-Tutorial noch nicht gemacht -> Kampf zählt nicht
             p["battle"] = {"label": ev.get("label"), "mons": ev.get("mons"), "t": time.time()}
             if not p.get("pre_tut_logged"):
                 p["pre_tut_logged"] = True
-                self.log(slot, f"{p['name']}: wilder Kampf vor dem Fang-Tutorial – zählt nicht. Die Challenge "
-                               f"beginnt mit der ersten wilden Begegnung nach dem Tutorial.")
+                self.log(slot, f"{p['name']}: wilder Kampf vor dem Fang-Tutorial – zählt nicht. Begegnungen "
+                               f"zählen erst nach dem Tutorial.")
             return {}
 
         if k in ("begegnung_start", "begegnung_ende"):
@@ -634,7 +650,7 @@ class Run:
             mon = ev.get("mon") or {}
             if not self.started(slot):
                 self.log(slot, f"{mon.get('nick') or self.species_name(mon.get('species', 0))} wurde besiegt – zählt noch "
-                               f"nicht, die Challenge beginnt erst mit der ersten wilden Begegnung.")
+                               f"nicht, die Challenge beginnt erst nach dem ersten Rivalenkampf.")
                 return {}
             a, s2 = self.find_pid(mon.get("pid"))
             if a is None or s2 is None:
@@ -663,8 +679,8 @@ class Run:
 
         if k == "niederlage":
             if not self.started(slot):
-                self.log(slot, f"{p['name']} hat verloren – zählt noch nicht, die Challenge beginnt erst mit der "
-                               f"ersten wilden Begegnung.")
+                self.log(slot, f"{p['name']} hat verloren – zählt noch nicht, die Challenge beginnt erst nach dem "
+                               f"ersten Rivalenkampf.")
                 return {}
             if not self.s.get("gameover"):
                 self.s["gameover"] = {"slot": slot, "t": time.time()}
