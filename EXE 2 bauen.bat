@@ -7,7 +7,7 @@ echo === Baue SoulLink-Tracker-2.exe (nur einmal noetig - Updates kommen danach 
 %PY% -m pip install --upgrade pyinstaller ndspy
 echo (pywebview fuer das eigene Fenster - wenn das nicht klappt, nimmt der Tracker ein Edge-App-Fenster)
 %PY% -m pip install --upgrade pywebview || echo pywebview nicht installiert - kein Problem.
-%PY% -m PyInstaller --noconfirm --onefile --name SoulLink-Tracker-2 --icon SoulLink.ico --paths programm2 --add-data "programm2\ui.html;." --add-data "programm2\setup.html;." --add-data "programm2\gamedata_platin_de.json;." --add-data "programm2\gamedata_b2_de.json;." --add-data "programm2\gamedata_xy_de.json;." start2.py
+%PY% -m PyInstaller --noconfirm --onefile --name SoulLink-Tracker-2 --icon SoulLink.ico --paths programm2 --add-data "programm2\ui.html;." --add-data "programm2\setup.html;." --add-data "programm2\overlay.html;." --add-data "programm2\gamedata_platin_de.json;." --add-data "programm2\gamedata_b2_de.json;." --add-data "programm2\gamedata_xy_de.json;." start2.py
 if exist "dist\SoulLink-Tracker-2.exe" (
   copy /y "dist\SoulLink-Tracker-2.exe" "SoulLink-Tracker-2.exe" >nul
   echo.

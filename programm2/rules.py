@@ -519,7 +519,13 @@ class Run:
                 p["tut_done"] = True
                 self.log(slot, f"{p['name']}: Fang-Tutorial erkannt – ab jetzt zählen wilde Begegnungen.")
             return {}
+        if k == "trainerkampf_start":
+            p["fight"] = time.time()
+            return {}
         if k == "trainerkampf_ende":
+            p["fight"] = None
+            p["fight_end"] = time.time()
+
             have_starter = (self.area(STARTER_LABEL, create=False) or {}).get(slot) or p.get("team")
             if not self.started(slot) and have_starter and st.get("late_start", True):
                 p["started"] = True
@@ -1118,13 +1124,25 @@ def view(run):
             cap, nxt = gyms[b], f"{b + 1}. Arena"
         else:
             cap, nxt = max(caps["e4"] + [0]), f"Top Vier (Champ Lv. {caps['champ']})"
-        caps_view[slot] = {"badges": b, "cap": cap, "next": nxt, "auto": bool(p.get("badges_auto"))}
-        if st.get("level_cap", True):
-            for m in p.get("team", []):
-                if not m.get("is_egg") and (m.get("level") or 0) > cap:
+        caps_view[slot] = {"badges": b, "cap": cap, "rest": cap - 2, "next": nxt, "auto": bool(p.get("badges_auto"))}
+        in_fight = (p.get("fight") and time.time() - p["fight"] < 1800) or \
+            time.time() - (p.get("fight_end") or 0) < 20      # Level-Ups im Kampf (z. B. Arena) sind erlaubt
+        if st.get("level_cap", True) and not in_fight:
+            team = [m for m in p.get("team", []) if not m.get("is_egg")]
+            for m in team:
+                if (m.get("level") or 0) > cap:
                     pw[slot].append({"t": f"{nm(m)} über Level-Cap (Lv. {m['level']} > {cap})", "tip": f"Cap gilt bis zur {nxt}."})
                     warnings.append(f"Level-Cap: {p['name']}s {nm(m)} ist Lv. {m['level']} – Cap für die {nxt}: "
                                     f"Lv. {cap}.")
+            rest = cap - 2
+            ranked = sorted(team, key=lambda m: m.get("level") or 0, reverse=True)
+            over = [m for m in ranked[1:] if rest < (m.get("level") or 0) <= cap]
+            if over:
+                names = ", ".join(f"{nm(m)} Lv. {m['level']}" for m in over)
+                pw[slot].append({"t": f"Nur eines darf über Lv. {rest} ({names})",
+                                 "tip": f"Ein Pokémon darf bis Lv. {cap}, alle anderen höchstens Lv. {rest}."})
+                warnings.append(f"Level-Cap: {p['name']} – nur ein Pokémon darf über Lv. {rest} sein, "
+                                f"zu hoch: {names} (Cap Lv. {cap}, Rest höchstens Lv. {rest}).")
     banned = {}
     counted = {e["pid"] for a in s["areas"].values() for e in (a.get("p1"), a.get("p2")) if e}
     for a in s["areas"].values():

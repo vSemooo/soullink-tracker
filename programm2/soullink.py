@@ -410,6 +410,13 @@ def make_handler(store, code, run_ctx=None):
                 self.send_header("Content-Length", str(len(ui)))
                 self.end_headers()
                 self.wfile.write(ui)
+            elif self.path.split("?")[0] == "/overlay":
+                ov = open(os.path.join(HERE, "overlay.html"), "rb").read()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(ov)))
+                self.end_headers()
+                self.wfile.write(ov)
             elif self.path == "/api/state":
                 self._json(store.view())
             elif self.path == "/api/runs":

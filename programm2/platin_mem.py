@@ -456,6 +456,9 @@ class EventTracker:
                              [self._mon_info(m) for m in (info["enemy2"] or [])]
                 b["enemy_full"] = [{"pid": m["pid"], "ec": m.get("ec")} for m in info["enemy"] + (info["enemy2"] or [])]
                 b["wild"] = not (info["type"] & (BATTLE_TYPE_TRAINER | BATTLE_TYPE_LINK | BATTLE_TYPE_CATCH_TUTORIAL))
+                if (info["type"] & BATTLE_TYPE_TRAINER) and not b.get("rest") and \
+                        not info["type"] & (BATTLE_TYPE_LINK | BATTLE_TYPE_CATCH_TUTORIAL):
+                    self.emit({"kind": "trainerkampf_start", "map": b["map"]})
                 if info.get("horde"):
                     self.horde_pids |= {e["pid"] for e in b["enemy"]}
                     self.emit({"kind": "hinweis", "text": "Horde – zählt nach euren Regeln nicht als Begegnung."})

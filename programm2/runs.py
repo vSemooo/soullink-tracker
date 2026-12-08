@@ -47,7 +47,8 @@ def summary(state):
     return {"game": TITLES.get(state.get("game"), "Spiel noch offen"), "players": names, "paare": paare, "tote": tote,
             "solo": bool(state.get("solo")),
             "gebiete": len(state.get("areas", {})), "created": state.get("created"), "last": last,
-            "gameover": bool(state.get("gameover")), "nr": state.get("nr")}
+            "gameover": bool(state.get("gameover")), "nr": state.get("nr"),
+            "orden": max([p.get("badges") or 0 for p in state.get("players", {}).values()] or [0])}
 
 
 def load(path):
