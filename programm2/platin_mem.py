@@ -153,6 +153,18 @@ class PlatinReader:
         v = struct.unpack_from("<I", self.read(b + 0xD650, 4), 0)[0]
         return v or None
 
+    OFF_ROUTE202_STATE = 0xE492   # VarsFlags (allg. Block +0xDAC) + VAR_ROUTE_202_STATE (0x4087) * 2
+
+    def tutorial_done(self):
+        """Fang-Tutorial (Route 202) erledigt? Das Spiel setzt dann VAR_ROUTE_202_STATE von 0 auf 1."""
+        b = self.save_base()
+        if not b:
+            return None
+        v = struct.unpack_from("<H", self.read(b + self.OFF_ROUTE202_STATE, 2), 0)[0]
+        if v > 20:
+            return None           # sieht nicht nach dem Story-Wert aus
+        return v >= 1
+
     def badges(self):
         """Anzahl Orden (Trainerpass, Spielstand + 0xD65A)."""
         b = self.save_base()
@@ -557,6 +569,12 @@ class EventTracker:
                         self.emit({"kind": "ko", "mon": self._mon_info(m), "map": loc.get("map")})
                     elif m.get("hp"):
                         self.fainted.discard(m["pid"])
+            if hasattr(r, "tutorial_done") and now - getattr(self, "_tut_t", -99) >= 3.0:
+                self._tut_t = now
+                td = r.tutorial_done()
+                if td is not None and td != getattr(self, "_tut_last", None):
+                    self._tut_last = td
+                    self.emit({"kind": "tutorial", "done": td})
             loc = r.location()
             if loc and loc["map"] != self.last_map:
                 self.last_map = loc["map"]

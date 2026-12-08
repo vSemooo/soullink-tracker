@@ -509,8 +509,16 @@ class Run:
                             self.apply(name, {"kind": "ko", "mon": m})
             return {}
 
+        if k == "begegnung_start" and ev.get("balls") is not None:
+            p["tut_known"] = True
         if k == "begegnung_start" and ev.get("balls") is True:
             p["tut_done"] = True
+        if k == "tutorial":
+            p["tut_known"] = True
+            if ev.get("done") and not p.get("tut_done"):
+                p["tut_done"] = True
+                self.log(slot, f"{p['name']}: Fang-Tutorial erkannt – ab jetzt zählen wilde Begegnungen.")
+            return {}
         if k == "trainerkampf_ende":
             have_starter = (self.area(STARTER_LABEL, create=False) or {}).get(slot) or p.get("team")
             if not self.started(slot) and have_starter and st.get("late_start", True):
@@ -518,7 +526,8 @@ class Run:
                 self.log(slot, f"Erster Trainerkampf vorbei – ab jetzt läuft die Nuzlocke-Challenge für {p['name']}.")
             return {}
 
-        if k == "begegnung_start" and ev.get("balls") is False and ev.get("mons") and not self.tut_done(slot):
+        if k == "begegnung_start" and ev.get("mons") and not self.tut_done(slot) and \
+                (ev.get("balls") is False or (p.get("tut_known") and ev.get("balls") is None)):
             # X/Y: noch keine Pokébälle = Fang-Tutorial noch nicht gemacht -> Kampf zählt nicht
             p["battle"] = {"label": ev.get("label"), "mons": ev.get("mons"), "t": time.time()}
             if not p.get("pre_tut_logged"):
@@ -861,6 +870,9 @@ class Run:
             if 0 < sp < len(self.g["types"]):
                 e["types"] = self.g["types"][sp]
             self.log(slot, f"Manuell: Pokémon in {a['name']} → {e['name']}.")
+        elif t == "tut_done" and slot in self.s["players"]:
+            self.s["players"][slot]["tut_done"] = True
+            self.log(slot, f"Fang-Tutorial für {self.s['players'][slot]['name']} von Hand als erledigt markiert.")
         elif t == "start_challenge" and slot in self.s["players"]:
             self.s["players"][slot]["started"] = True
             self.log(slot, f"Challenge für {self.s['players'][slot]['name']} manuell gestartet.")
@@ -1156,7 +1168,11 @@ def view(run):
             out.append({"pid": m["pid"], "species": m["species"], "level": m.get("level"),
                         "nick": m.get("nick"), "where": f"{fa['name']}, {ex.get('note') or 'zählt nicht'}" if ex else ""})
         return out
-    players = {k: dict(p, cap=caps_view.get(k), challenge=run.started(k), violations=pw.get(k, []),
+    players = {k: dict(p, cap=caps_view.get(k), challenge=run.started(k),
+                       tut=(run.tut_done(k) if p.get("tut_known") else None),
+                       tut_fresh=bool(p.get("tut_done")) and not any(
+                           a.get(k) and a.get("label") != STARTER_LABEL and not a[k].get("gift")
+                           for a in s["areas"].values()), violations=pw.get(k, []),
                        deaths=deaths.get(k, 0), free=free_list(k, p)) for k, p in s["players"].items()}
     return {"players": players, "areas": areas, "warnings": warnings, "prompts": s["prompts"],
             "log": s["log"][-80:], "settings": st, "gameover": s["gameover"], "counts": counts, "now": time.time(),

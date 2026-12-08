@@ -318,7 +318,9 @@ function playerCard(k){const p=S.players[k];
     ${v.length?`<button class="tag warn" data-vio="${k}">⚠ ${v.length===1?esc(v[0].t||v[0]):v.length+' Regelverstöße'}</button>`:`<span class="tag ok">Alles regelkonform</span>`}</h3>
     <div class="stats">${S.solo?badges:''}${cap&&S.solo?`<span>Level-Cap <b>${esc(cap.cap)}</b></span>`:''}<span title="Gestorben bei ${esc(p.name)} (ohne Seelenband-Tode)">Tode <b>${p.deaths||0}</b></span></div>
     ${v.length>1||openVio===k?`<div class="vlist">${v.map(x=>`<div><b>${esc(x.t||x)}</b>${x.tip?` <em>→ ${esc(x.tip)}</em>`:''}</div>`).join('')}</div>`:''}
-    ${p.challenge===false?`<div class="chal">⏳ Challenge startet mit der ersten wilden Begegnung <button class="btn" data-startch="${k}">Jetzt starten</button></div>`:''}</div>`}
+    ${p.challenge===false?`<div class="chal">⏳ Challenge startet nach dem ersten Rivalenkampf <button class="btn" data-startch="${k}">Jetzt starten</button></div>`:''}
+    ${p.tut===false?`<div class="chal">⏳ Fang-Tutorial noch nicht erkannt – wilde Begegnungen zählen noch nicht <button class="btn" data-tutdone="${k}">Tutorial erledigt</button></div>`:''}
+    ${p.tut===true&&p.tut_fresh?`<div class="chal">✓ Fang-Tutorial erkannt – wilde Begegnungen zählen</div>`:''}</div>`}
 let openVio=null;
 const ME=(new URLSearchParams(location.search).get('me')||'').toLowerCase();
 // Orden-Bilder werden wie die Pokémon-Bilder live von PokeAPI/sprites geladen (nicht im Repo)
@@ -584,6 +586,7 @@ document.addEventListener('click',ev=>{
   else if(ds.reroll){const [a,k]=ds.reroll.split('|');post({type:'reroll',area:a,slot:k})}
   else if(ds.promote){const [a,i]=ds.promote.split('|');post({type:'promote',area:a,index:+i})}
   else if(ds.startch)post({type:'start_challenge',slot:ds.startch});
+  else if(ds.tutdone)post({type:'tut_done',slot:ds.tutdone});
   else if(ds.dead){const [a,k,v]=ds.dead.split('|');post({type:'set_dead',area:a,slot:k,dead:v==='1'})}
   else if(ds.clear){const [a,k]=ds.clear.split('|');post({type:'clear_slot',area:a,slot:k})}
   else if(ds.pr){const sel=document.querySelector(`[data-prsel="${ds.pr}"]`);post({type:'prompt',id:ds.pr,decision:ds.d,label:sel?+sel.value:null})}

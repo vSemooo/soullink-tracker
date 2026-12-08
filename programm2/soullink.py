@@ -358,7 +358,7 @@ class RunStore:
                 self.save()
             return r
 
-    UNDO_TYPES = {"set_result", "set_dead", "reroll", "promote", "set_species", "clear_slot", "manual_enc", "move",
+    UNDO_TYPES = {"tut_done", "set_result", "set_dead", "reroll", "promote", "set_species", "clear_slot", "manual_enc", "move",
                   "override", "prompt", "start_challenge", "badges"}
 
     def action(self, act, me=""):
