@@ -82,6 +82,7 @@ class GameWatcher(threading.Thread):
     def __init__(self, send, profiles, pid=None, emu_name=None, log=print, only_game=None):
         """profiles: {spiel: {"types": [...], "base": [...]}} – aus der ROM oder Standard."""
         super().__init__(daemon=True)
+        self.stop_ev = threading.Event()
         self.send, self.fixed_pid, self.emu_name, self.log = send, pid, emu_name, log
         self.only_game = only_game if only_game in GAMEDATAS else None
         self.profiles = profiles if isinstance(profiles, dict) else {"platin": {"types": profiles}}
@@ -237,7 +238,7 @@ class GameWatcher(threading.Thread):
         return game, reader, rpc.still_same
 
     def _loop(self, connect):
-        while True:
+        while not self.stop_ev.is_set():
             try:
                 got = connect()
                 if not got:
@@ -257,7 +258,7 @@ class GameWatcher(threading.Thread):
                 self.log("Spiel gefunden – Tracker läuft.")
                 last_status = 0
                 fails = 0
-                while True:
+                while not self.stop_ev.is_set():
                   try:
                     if not reader.in_battle():
                         party = reader.party()
@@ -325,6 +326,7 @@ class RunStore:
         if host and not solo:
             state["host"] = host
         self.run = rules.Run(state, GAMEDATAS.get(state.get("game"), GAMEDATA))
+        self.wrong = {}          # Mitspieler mit anderem Spiel: name -> (spiel, zeit)
 
     def replace_state(self, state):
         """Anderen Run übernehmen (neuer Run oder wiederhergestellter) – auch während der Tracker läuft."""
@@ -349,11 +351,20 @@ class RunStore:
                     self.run.s["game"] = g
                     self.run = rules.Run(self.run.s, GAMEDATAS[g])
                     self.run.log(None, f"Spiel erkannt: {GAMEDATAS[g]['title']}.")
-                elif cur != g and not self.run.s.get("game_warned"):
-                    self.run.s["game_warned"] = True
-                    self.run.log(None, f"Achtung: {name} spielt {GAMEDATAS[g]['title']}, der Run ist aber "
-                                       f"{GAMEDATAS[cur]['title']}. Beide müssen dasselbe Spiel spielen.")
+                elif cur != g:
+                    if name not in self.wrong:
+                        self.run.log(None, f"Achtung: {name} spielt {GAMEDATAS[g]['title']}, der Run ist aber "
+                                           f"{GAMEDATAS[cur]['title']}. Bis {name} wechselt, zählt von ihm nichts.")
+                    self.wrong[name] = (g, time.time())
+                elif name in self.wrong:
+                    self.wrong.pop(name, None)
+                    self.run.log(None, f"{name} spielt jetzt auch {GAMEDATAS[cur]['title']}.")
+            w = self.wrong.get(name)
+            if w and time.time() - w[1] < 20 and ev.get("kind") != "status":
+                return {"ignored": "anderes Spiel", "game": self.run.s.get("game")}   # nichts in den falschen Run
             r = self.run.apply(name, ev)
+            if isinstance(r, dict):
+                r = dict(r, game=self.run.s.get("game"))
             if ev.get("kind") != "status":
                 self.save()
             return r
@@ -381,7 +392,14 @@ class RunStore:
 
     def view(self):
         with self.lock:
-            return rules.view(self.run)
+            v = rules.view(self.run)
+            cur = self.run.s.get("game")
+            for name, (g, t) in self.wrong.items():
+                if time.time() - t < 20 and cur in GAMEDATAS:
+                    v["warnings"] = [f"{name} hat {GAMEDATAS[g]['title']} geladen, der Run ist aber "
+                                     f"{GAMEDATAS[cur]['title']} – bis er wechselt, wird von ihm nichts gezählt."] + \
+                        list(v.get("warnings") or [])
+            return v
 
 
 def make_handler(store, code, run_ctx=None):
@@ -482,6 +500,8 @@ class Session:
         self.link_ok = False
         self.watcher = None
         self.store = None
+        self.srv = None
+        self.stop_ev = threading.Event()
 
     def profiles(self):
         """Typen + Basiswerte je Spiel: aus der eingelesenen (randomisierten) ROM, sonst Original."""
@@ -538,6 +558,7 @@ class Session:
             except OSError as e:
                 raise RuntimeError(f"Port {self.port} ist belegt – läuft der Tracker schon? ({e})")
             threading.Thread(target=srv.serve_forever, daemon=True).start()
+            self.srv = srv
             self.ui_url = f"http://localhost:{self.port}/?me={urllib.parse.quote(name)}"
             self.link, self.link_ok = f"Server läuft auf Port {self.port}", True
             if solo:
@@ -555,8 +576,11 @@ class Session:
             q = queue.Queue()
 
             def sender():
-                while True:
-                    ev = q.get()
+                while not self.stop_ev.is_set():
+                    try:
+                        ev = q.get(timeout=1)
+                    except queue.Empty:
+                        continue
                     while True:
                         try:
                             data = json.dumps({"code": code, "name": name, "event": ev}).encode("utf-8")
@@ -567,6 +591,9 @@ class Session:
                                 self.log(self.link)
                             else:
                                 self.link, self.link_ok = f"Mit Host {host} verbunden", True
+                                hg = resp.get("game") if isinstance(resp, dict) else None
+                                if hg in GAMEDATAS and hg != self.cfg.get("game"):
+                                    self.follow_game(hg)
                             break
                         except Exception as e:
                             self.link, self.link_ok = f"Host {host} nicht erreichbar", False
@@ -576,7 +603,7 @@ class Session:
                             time.sleep(3)
 
             def heartbeat():
-                while True:
+                while not self.stop_ev.is_set():
                     if self.watcher is None or not self.watcher.status.startswith("verbunden"):
                         q.put({"kind": "status", "connected": False, "battle": None,
                                "info": self.watcher.status if self.watcher else ""})
@@ -586,6 +613,7 @@ class Session:
             send = q.put
             self.link = f"Verbinde mit {host} …"
             self.log(f"Verbinde mit Host {host}:{self.port} … Oberfläche: {self.ui_url}")
+        self._send = send
         if with_game:
             self.watcher = GameWatcher(send, self.profiles(), pid=c.get("pid"), emu_name=c.get("emu"), log=self.log,
                                        only_game=c.get("game"))
@@ -595,6 +623,42 @@ class Session:
     @property
     def game(self):
         return self.watcher.status if self.watcher else "aus"
+
+    def follow_game(self, game):
+        """Mitspieler: der Host spielt jetzt ein anderes Spiel – mitwechseln (Emulator-Anbindung neu starten)."""
+        self.log(f"Der Host spielt jetzt {GAMEDATAS[game]['title']} – wechsle mit. "
+                 f"Bitte das Spiel auch im Emulator laden.")
+        self.cfg["game"] = game
+        try:
+            st = load_settings()
+            st["game"] = game
+            save_settings(st)
+        except Exception:
+            pass
+        if self.watcher:
+            self.watcher.stop_ev.set()
+            self.watcher = GameWatcher(self._send, self.profiles(), pid=self.cfg.get("pid"), emu_name=self.cfg.get("emu"),
+                                       log=self.log, only_game=game)
+            self.watcher.start()
+
+    def stop(self):
+        """Tracker beenden, ohne das Programm zu schließen (zurück zur Spielauswahl)."""
+        self.stop_ev.set()
+        if self.watcher:
+            self.watcher.stop_ev.set()
+        if self.srv:
+            try:
+                self.srv.shutdown()
+                self.srv.server_close()
+            except Exception:
+                pass
+        if self.store:
+            try:
+                with self.store.lock:
+                    self.store.save()
+            except Exception:
+                pass
+        self.log("Tracker beendet – zurück zur Spielauswahl.")
 
 
 def load_settings():

@@ -197,6 +197,7 @@ table.stats tr.sum td{color:var(--mute)}
 <body>
 <div class="app">
  <div class="top">
+  <button class="tbtn" id="backbtn" hidden title="Tracker beenden und zur Spielauswahl zurück – das Fenster bleibt offen">← Spiel wechseln</button>
   <div class="logo"><i></i>SoulLink Tracker</div>
   <span class="chip" id="runchip">Lädt …</span>
   <span class="chip" id="emuchip"></span>
@@ -323,6 +324,10 @@ function playerCard(k){const p=S.players[k];
     ${p.tut===true&&p.tut_fresh?`<div class="chal">✓ Fang-Tutorial erkannt – wilde Begegnungen zählen</div>`:''}</div>`}
 let openVio=null;
 const ME=(new URLSearchParams(location.search).get('me')||'').toLowerCase();
+const BACK=(()=>{const b=new URLSearchParams(location.search).get('back')||'';return /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(b)?b:''})();
+if(BACK){const bb=document.getElementById('backbtn');bb.hidden=false;bb.onclick=()=>{
+  const host=S&&!S.solo&&(S.players.p1?.name||'').toLowerCase()===ME;
+  if(confirm('Tracker beenden und zur Spielauswahl zurück?'+(host?'\n\nDu bist Host: Dein Mitspieler verliert solange die Verbindung, bis du wieder startest.':'')+'\n\nDer Run bleibt gespeichert.'))location.href=BACK+'/?stop=1'}}
 // Orden-Bilder werden wie die Pokémon-Bilder live von PokeAPI/sprites geladen (nicht im Repo)
 const KALOS=[43,44,45,46,47,48,49,50];
 const BADGE_SET={platin:[25,26,27,28,29,30,31,32],   // Sinnoh

@@ -201,6 +201,15 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self._json({"error": f"Ging nicht: {e}"})
             return self._json({"ok": True})
+        if self.path == "/api/stop":
+            s = STATE["session"]
+            if s:
+                try:
+                    s.stop()
+                except Exception as e:
+                    log(f"Beenden: {e}")
+                STATE["session"] = None
+            return self._json({"ok": True})
         if self.path == "/api/forget_rom":
             cfg = sl.load_settings()
             for k in ("types_file", "rom_name", "rom"):
