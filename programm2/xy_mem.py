@@ -75,6 +75,7 @@ class XYReader:
     # Adressen (per Diagnose mit Pokémon Y DE ermittelt). Andere Spiele überschreiben sie; None = unbekannt.
     PARTY_ADDR, BOX_ADDR, BATTLE_DEFAULT, BATTLE_SCAN = PARTY_ADDR, BOX_ADDR, BATTLE_DEFAULT, BATTLE_SCAN
     ZONE_PTRS, ZONE_FALLBACK, BADGE_ADDR, BAG_ITEMS, BATTLE_LOC = ZONE_PTRS, ZONE_FALLBACK, BADGE_ADDR, BAG_ITEMS, BATTLE_LOC
+    HEAP = HEAP
     RESULT_INFERRED = True       # kein Ergebnis-Feld bekannt: Ausgang aus KP / neuem Pokémon ableiten
     FIELD_DELAY = 0.5            # kurz warten (Pokédex, Spitzname); ein späterer Fang wird per fix_caught korrigiert
 
@@ -130,7 +131,7 @@ class XYReader:
 
     def _find_party(self):
         """Notfall: Team woanders im Speicher suchen (Spielversion mit verschobenen Adressen)."""
-        lo, hi = HEAP
+        lo, hi = self.HEAP
         mem = self.read(lo, hi - lo)
         best = None
         for k in range(0, len(mem) - 6 * SLOT, 4):
@@ -166,7 +167,7 @@ class XYReader:
         for pa in self.ZONE_PTRS:
             try:
                 p = struct.unpack("<I", self.read(pa, 4))[0]
-                if HEAP[0] <= p < HEAP[1]:
+                if self.HEAP[0] <= p < self.HEAP[1]:
                     z = struct.unpack("<I", self.read(p + ZONE_OFF, 4))[0]
                     if 0 <= z < n:
                         return z
@@ -365,7 +366,7 @@ class XYReader:
             while i >= 0:
                 if i >= 0xC and i % 2 == 0:
                     ptr = struct.unpack_from("<I", mem, i - 0xC)[0]
-                    if HEAP[0] <= ptr < HEAP[1]:
+                    if self.HEAP[0] <= ptr < self.HEAP[1]:
                         try:
                             c = pkm6.decode(self.read(ptr + 0x40, pkm6.STORED), party=False)
                         except OSError:
@@ -380,7 +381,7 @@ class XYReader:
         try:
             b = self.read(addr, 0x12)
             ptr = struct.unpack_from("<I", b, 0)[0]
-            if not HEAP[0] <= ptr < HEAP[1]:
+            if not self.HEAP[0] <= ptr < self.HEAP[1]:
                 return None
             c = pkm6.decode(self.read(ptr + 0x40, pkm6.STORED), party=False)
         except OSError:
@@ -395,7 +396,7 @@ class XYReader:
     CATCH_SCAN = (0x08800000, 0x08820000)
 
     def caught_now(self, enemies):
-        if not enemies:
+        if not enemies or not self.CATCH_SCAN:
             return False
         lo, hi = self.CATCH_SCAN
         try:
@@ -448,15 +449,18 @@ class ORASReader(XYReader):
 
 
 class USUMReader(XYReader):
-    """Ultra Sonne / Ultra Mond (Gen 7). Pokémon-Format wie Gen 6 (PK7 = PK6-Aufbau), Speicher liegt aber im
-    Gen-7-Bereich ab 0x30000000. NOCH NICHT per Diagnose bestätigt: Team-Adresse ist eine Annahme
-    (Team im normalen 260-Byte-Format), Kampf/Box/Orte/Prüfungen fehlen bis zur Diagnose."""
+    """Ultra Sonne / Ultra Mond (Gen 7). Pokémon-Format und Kampfblock wie Gen 6, aber im Gen-7-Speicher ab 0x30000000.
+    Per Diagnose mit Ultra Sonne (DE) in Azahar ermittelt (11.12.2026, Route 1):
+      Team 33F7FA44 (Aufbau wie X/Y) · Kampfblock 3002E258 (Gegner +0x1748) · Live-KP-Strukturen ab 30000000.
+    Noch offen: Box, Geld/Prüfungen, Kampf-Ort, Feld-Ort, Fang-Kopie."""
     game = "us"
-    PARTY_ADDR = 0x33F7FA44              # Annahme, wird per Diagnose geprüft
-    SLOT7 = 0x104
+    PARTY_ADDR = 0x33F7FA44
     BOX_ADDR = None
-    BATTLE_DEFAULT = None
-    BATTLE_SCAN = None
+    BATTLE_DEFAULT = 0x3002E258
+    BATTLE_SCAN = (0x30020000, 0x30040000)
+    LIVE_SCAN = (0x30000000, 0x30020000)
+    HEAP = (0x30000000, 0x34800000)
+    CATCH_SCAN = None
     ZONE_PTRS = ()
     ZONE_FALLBACK = None
     BADGE_ADDR = None
@@ -466,17 +470,21 @@ class USUMReader(XYReader):
     def __init__(self, read, game="us", map_label=None):
         super().__init__(read, game, map_label)
 
-    def _read_party_at(self, addr):
-        raw = self.read(addr, 6 * self.SLOT7)
-        mons = []
-        for i in range(6):
-            m = pkm6.decode(raw[i * self.SLOT7:(i + 1) * self.SLOT7], party=True)
-            if not m or not (1 <= m.get("level", 0) <= 100 and 0 < m.get("maxhp", 0) < 1000):
-                continue
-            if mons and m["otid"] != mons[0]["otid"]:
-                continue
-            mons.append(m)
-        return mons or None
+    # Der Kampfblock bleibt nach dem Kampf stehen. Ob gerade gekämpft wird, zeigt der Kampf-Speicher am Anfang
+    # des Bereichs: im Kampf steht dort 'HPXE' (Diagnose: wild + Trainer ja, draußen 0).
+    BATTLE_MARK = (0x30000364, 0x45585048)
+
+    def in_battle(self):
+        try:
+            mark = struct.unpack("<I", self.read(self.BATTLE_MARK[0], 4))[0]
+        except OSError:
+            mark = None
+        if mark != self.BATTLE_MARK[1]:
+            if self._battle is not None or self._battle_gone == float("-inf"):
+                self._battle_gone = time.time()
+            self._battle = None
+            return False
+        return super().in_battle()
 
     def _find_party(self):
         return None                      # 72 MB durchsuchen wäre zu langsam – Adresse kommt aus der Diagnose
