@@ -553,7 +553,7 @@ class Run:
             p["battle"] = {"label": ev.get("label"), "mons": ev.get("mons"), "t": time.time()}
             if not p.get("pre_tut_logged"):
                 p["pre_tut_logged"] = True
-                if self.g.get("game") == "e":
+                if self.g.get("game") in ("e", "fr", "lg"):
                     self.log(slot, f"{p['name']}: wilder Kampf ohne Pokébälle – zählt nicht. Begegnungen "
                                    f"zählen erst ab den ersten Pokébällen.")
                 else:
@@ -814,7 +814,7 @@ class Run:
                 n += 1
                 continue
             if m.get("enc_type") in self.ENC_GIFT or label is None or \
-                    (self.g.get("game") in ("x", "y", "or", "as", "us", "um", "e") and not self.is_enc_loc(label)):
+                    (self.g.get("game") in ("x", "y", "or", "as", "us", "um", "e", "fr", "lg") and not self.is_enc_loc(label)):
                 # Geschenk: eigenes Gebiet „Geschenk (Ort)“, ohne Nachfrage
                 b = self.area(GIFT_BASE + (label or 0))
                 e = self.make_enc(m, "gefangen", gift=True, imported=True)

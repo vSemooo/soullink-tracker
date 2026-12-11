@@ -36,6 +36,12 @@ STATICS_E = {(34, 30), (35, 30), (197, 30)}
 
 class EmeraldReader:
     game = "e"
+    PARTY_COUNT, PARTY_ADDR, ENEMY_ADDR = PARTY_COUNT, PARTY_ADDR, ENEMY_ADDR
+    BATTLE_TYPE, BATTLE_OUTCOME, IN_BATTLE = BATTLE_TYPE, BATTLE_OUTCOME, IN_BATTLE
+    SAVE1_PTR, STORAGE_PTR, MAP_HEADER = SAVE1_PTR, STORAGE_PTR, MAP_HEADER
+    BALLS_OFF, FLAGS_OFF, BADGE_FLAG0 = 0x650, 0x1270, BADGE_FLAG0
+    BALLS_N = 16
+    ZONE_MAX = 0xD5
     RESULT_INFERRED = False
     FIELD_DELAY = 0.5
     NEW_BATTLE_ON_ENEMY_CHANGE = True   # Gegner-Daten wechseln nur bei einem neuen Kampf
@@ -45,8 +51,8 @@ class EmeraldReader:
         self.read = read
         self.game = game
         self.map_label = map_label or []
-        self._party_addr = PARTY_ADDR
-        self._enemy_off = ENEMY_ADDR - PARTY_ADDR
+        self._party_addr = self.PARTY_ADDR
+        self._enemy_off = self.ENEMY_ADDR - self.PARTY_ADDR
         self._battle = None
         self._battle_gone = float("-inf")
         self._otid = None
@@ -98,8 +104,10 @@ class EmeraldReader:
         lo, hi = EWRAM
         mem = self.read(lo, hi - lo)
         for k in range(4, len(mem) - 6 * self.PARTY_SLOT, 4):
-            cnt = mem[k - 3]
-            if not 1 <= cnt <= 6 or mem[k:k + 8] == b"\0" * 8:
+            if mem[k:k + 8] == b"\0" * 8:
+                continue
+            cnt = mem[k - 3] if self.PARTY_COUNT == self.PARTY_ADDR - 3 else 1
+            if not 1 <= cnt <= 6:
                 continue
             ok = True
             for i in range(cnt):
@@ -114,7 +122,7 @@ class EmeraldReader:
     def boxes(self):
         out = []
         try:
-            base = self._u32(STORAGE_PTR)
+            base = self._u32(self.STORAGE_PTR)
         except OSError:
             return out
         if not EWRAM[0] <= base < EWRAM[1]:
@@ -135,17 +143,17 @@ class EmeraldReader:
 
     def _save1(self):
         try:
-            p = self._u32(SAVE1_PTR)
+            p = self._u32(self.SAVE1_PTR)
         except OSError:
             return None
         return p if EWRAM[0] <= p < EWRAM[1] else None
 
     def zone(self):
         try:
-            z = self.read(MAP_HEADER + 0x14, 1)[0]
+            z = self.read(self.MAP_HEADER + 0x14, 1)[0]
         except OSError:
             return None
-        return z if z < 0xD5 else None
+        return z if z < self.ZONE_MAX else None
 
     def location(self):
         if self._battle is None:
@@ -170,10 +178,10 @@ class EmeraldReader:
         if s1 is None:
             return None
         try:
-            raw = self.read(s1 + 0x650, 16 * 4)
+            raw = self.read(s1 + self.BALLS_OFF, self.BALLS_N * 4)
         except OSError:
             return None
-        return any(struct.unpack_from("<H", raw, i * 4)[0] for i in range(16))
+        return any(struct.unpack_from("<H", raw, i * 4)[0] for i in range(self.BALLS_N))
 
     def tutorial_done(self):
         """Smaragd: Die Challenge beginnt mit den ersten Pokébällen."""
@@ -184,16 +192,16 @@ class EmeraldReader:
         if s1 is None:
             return None
         try:
-            raw = self.read(s1 + 0x1270 + BADGE_FLAG0 // 8, 3)
+            raw = self.read(s1 + self.FLAGS_OFF + self.BADGE_FLAG0 // 8, 3)
         except OSError:
             return None
-        bits = int.from_bytes(raw, "little") >> (BADGE_FLAG0 % 8)
+        bits = int.from_bytes(raw, "little") >> (self.BADGE_FLAG0 % 8)
         return bin(bits & 0xFF).count("1")
 
     # ---------- Kampf ----------
     def in_battle(self):
         try:
-            flag = self.read(IN_BATTLE, 1)[0] & 2
+            flag = self.read(self.IN_BATTLE, 1)[0] & 2
         except OSError:
             flag = 0
         if flag:
@@ -214,11 +222,18 @@ class EmeraldReader:
         player = self._read_party_at(self._party_addr) or []
         enemy = self._read_party_at(addr) or []
         try:
-            typ_raw = self._u32(BATTLE_TYPE)
-            outcome = self.read(BATTLE_OUTCOME, 1)[0]
+            typ_raw = self._u32(self.BATTLE_TYPE)
+            outcome = self.read(self.BATTLE_OUTCOME, 1)[0]
         except OSError:
             typ_raw, outcome = 0, 0
-        # in die Kampf-Kennzeichen des Trackers (Aufbau wie Platin) übersetzen
+        typ, status = self._map_type(typ_raw)
+        z = self.zone()
+        return {"type": typ, "map": z, "label": self.label_for_zone(z), "player": player or None,
+                "enemy": enemy or None, "enemy2": None, "result": OUTCOME.get(outcome, 0), "status": status,
+                "horde": False}
+
+    def _map_type(self, typ_raw):
+        """Kampf-Kennzeichen des Spiels -> Kennzeichen des Trackers (Aufbau wie Platin)."""
         typ = 0
         if typ_raw & BATTLE_TYPE_TRAINER:
             typ |= 1 << 0
@@ -227,12 +242,9 @@ class EmeraldReader:
         if typ_raw & BATTLE_TYPE_ROAMER:
             typ |= 1 << 8
         if typ_raw & BATTLE_TYPE_WALLY_TUTORIAL:
-            typ |= 1 << 10                # Fang-Vorführung mit Heiko: zählt nicht
+            typ |= 1 << 10                # Fang-Vorführung (Heiko / alter Mann): zählt nicht
         status = (1 << 3) if typ_raw & BATTLE_TYPE_LEGENDARY else 0
-        z = self.zone()
-        return {"type": typ, "map": z, "label": self.label_for_zone(z), "player": player or None,
-                "enemy": enemy or None, "enemy2": None, "result": OUTCOME.get(outcome, 0), "status": status,
-                "horde": False}
+        return typ, status
 
     def find_battle_mons(self, mons):
         return {}
@@ -245,3 +257,43 @@ class EmeraldReader:
 
     def find_roamer_slot(self, pid, species, level):
         return None
+
+
+# ---------------- Feuerrot / Blattgrün ----------------
+# Adressen aus pokefirered (pret, US 1.0); deutsche Version per Diagnose zu bestätigen.
+FRLG_GHOST = 1 << 15
+FRLG_POKEDUDE = 1 << 16
+FRLG_WILD_SCRIPTED = 1 << 17          # feste Begegnung (Relaxo, Lektrobal im Kraftwerk …)
+FRLG_LEGENDARY = (1 << 13) | (1 << 18)
+
+
+class FRLGReader(EmeraldReader):
+    game = "fr"
+    PARTY_COUNT, PARTY_ADDR, ENEMY_ADDR = 0x02024029, 0x02024284, 0x0202402C
+    BATTLE_TYPE, BATTLE_OUTCOME, IN_BATTLE = 0x02022B4C, 0x02023E8A, 0x03003529
+    SAVE1_PTR, STORAGE_PTR, MAP_HEADER = 0x03005008, 0x03005010, 0x02036DFC
+    BALLS_OFF, FLAGS_OFF, BADGE_FLAG0 = 0x430, 0xEE0, 0x820
+    BALLS_N = 13
+    ZONE_MAX = 0xC5
+
+    def __init__(self, read, game="fr", map_label=None):
+        super().__init__(read, game, map_label)
+        self.STATICS = set()
+
+    def tutorial_done(self):
+        return None                       # Start nach dem ersten Rivalenkampf (wie Platin)
+
+    def _map_type(self, typ_raw):
+        typ = 0
+        if typ_raw & BATTLE_TYPE_TRAINER:
+            typ |= 1 << 0
+        if typ_raw & BATTLE_TYPE_SAFARI:
+            typ |= 1 << 5
+        if typ_raw & BATTLE_TYPE_ROAMER:
+            typ |= 1 << 8
+        if typ_raw & (BATTLE_TYPE_WALLY_TUTORIAL | FRLG_POKEDUDE | FRLG_GHOST):
+            typ |= 1 << 10                # Fang-Vorführung des alten Mannes, Pokémon-Fan, Geist im Turm: zählt nicht
+        status = 0
+        if typ_raw & (FRLG_WILD_SCRIPTED | FRLG_LEGENDARY) and not typ_raw & FRLG_GHOST:
+            status = 1 << 3               # feste Begegnung -> Static
+        return typ, status

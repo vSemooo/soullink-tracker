@@ -108,7 +108,7 @@ pre{white-space:pre-wrap;font-size:11px;color:var(--mute);max-height:180px;overf
 const $=id=>document.getElementById(id);
 const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CONSOLES=[['gba','Game Boy Advance','mGBA','ico gba'],['ds','Nintendo DS','melonDS','ico ds'],['3ds','Nintendo 3DS','Azahar','ico n3']];
-const GAMES={gba:[['e','Pokémon Smaragd','Hoenn · noch im Test','#2e8b57','Sm']],ds:[['platin','Pokémon Platin','Sinnoh','#6a6f86','Pt'],['b2','Pokémon Schwarz 2','Einall','#2b2f3a','S2']],
+const GAMES={gba:[['e','Pokémon Smaragd','Hoenn · noch im Test','#2e8b57','Sm'],['fr','Pokémon Feuerrot','Kanto · noch im Test','#d2452f','Fr'],['lg','Pokémon Blattgrün','Kanto · noch im Test','#4f9a3c','Bg']],ds:[['platin','Pokémon Platin','Sinnoh','#6a6f86','Pt'],['b2','Pokémon Schwarz 2','Einall','#2b2f3a','S2']],
              '3ds':[['x','Pokémon X','Kalos','#2d5bd7','X'],['y','Pokémon Y','Kalos','#c8243b','Y'],
                     ['or','Pokémon Omega Rubin','Hoenn','#b3262e','OR'],['as','Pokémon Alpha Saphir','Hoenn','#1f4fa8','AS'],
                     ['us','Pokémon Ultra Sonne','Alola · noch im Test','#e0782a','US'],['um','Pokémon Ultra Mond','Alola · noch im Test','#5a3fb0','UM']]};
@@ -131,7 +131,7 @@ function setGame(g){game=g;renderGames();loadRun()}
 function setMode(m){mode=m;pressed('[data-mode]','mode',m);$('hostbox').hidden=m!=='join';$('codebox').hidden=m==='solo';$('ipbox').hidden=m!=='host';
   $('start').textContent=m==='join'?'Verbinden':'Run starten';loadRun()}
 function showErr(t){$('err').hidden=!t;$('err').textContent=t||''}
-const CON_OF={e:'gba',platin:'ds',b2:'ds',x:'3ds',y:'3ds',or:'3ds',as:'3ds',us:'3ds',um:'3ds'};
+const CON_OF={e:'gba',fr:'gba',lg:'gba',platin:'ds',b2:'ds',x:'3ds',y:'3ds',or:'3ds',as:'3ds',us:'3ds',um:'3ds'};
 function fmt(t){if(!t)return '–';const d=new Date(t*1000);return d.toLocaleDateString('de-DE')+' '+d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})}
 function runLine(r){return `${r.solo?'Nuzlocke':'Soul Link'} · ${esc(r.players.join(' & ')||'noch keine Spieler')} · ${r.paare} ${r.solo?'gefangen':'Paare'} · ${r.tote} Tote${r.gameover?' · Game Over':''}`}
 let S=null,runAsk=false;

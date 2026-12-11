@@ -608,7 +608,7 @@ def part_kampf_ort(where):
         print(f"Gespeichert: {fn7}")
 
 
-GAME_NAMES = {"e": "Smaragd", "x": "X", "y": "Y", "or": "Omega Rubin", "as": "Alpha Saphir", "us": "Ultra Sonne", "um": "Ultra Mond"}
+GAME_NAMES = {"e": "Smaragd", "fr": "Feuerrot", "lg": "Blattgruen", "x": "X", "y": "Y", "or": "Omega Rubin", "as": "Alpha Saphir", "us": "Ultra Sonne", "um": "Ultra Mond"}
 SITUATIONS = {"1": ("wild", "wilder Kampf"), "2": ("trainer", "Trainerkampf"), "3": ("draussen", "draußen, kein Kampf"),
               "4": ("box", "draußen, Pokémon in Box 1 Platz 1")}
 
@@ -657,7 +657,7 @@ def part_abzug():
         return False
     game, title, procs = None, None, []
     if gba:
-        game = "e" if code.startswith("BPE") else None
+        game = {"BPE": "e", "BPR": "fr", "BPG": "lg"}.get(code[:3])
         print(f"mGBA verbunden – Spielcode {code}")
     try:
         if gba:

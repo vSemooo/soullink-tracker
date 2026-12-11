@@ -71,7 +71,7 @@ def detect_emus():
         cli = MGBAClient(timeout=0.25)
         code = cli.connect()
         cli.close()
-        out["gba"] = {"running": True, "game": "e" if code.startswith("BPE") else None}
+        out["gba"] = {"running": True, "game": sl.GBA_CODES.get(code[:3])}
     except Exception:
         pass
     _EMU_CACHE.update(t=time.time(), v=out)
