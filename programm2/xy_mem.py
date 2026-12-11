@@ -415,11 +415,12 @@ class ORASReader(XYReader):
     """Omega Rubin / Alpha Saphir: gleiches Pokémon-Format wie X/Y, andere Speicheradressen.
     Per Diagnose mit Alpha Saphir (DE) in Azahar ermittelt (11.12.2026, Route 101/102):
       Team 08CF727C · Kampfblock 081FD780 (Gegner wie bei X/Y +0x1748) · Kampf-Ort 08803BEE/08803E02
-      Geld 08C6DDD0, Orden direkt dahinter · Beutel „Items“ 08C6AC80.
-    Noch offen: Box und Feld-Ort (Gebiet außerhalb von Kämpfen)."""
+      Geld 08C6DDD0, Orden direkt dahinter · Beutel „Items“ 08C6AC80 · Box 08C9A144.
+    Trainerkampf (Route 103, Rivale) richtig als Trainer erkannt.
+    Noch offen: Feld-Ort (Gebiet außerhalb von Kämpfen)."""
     game = "as"
     PARTY_ADDR = 0x08CF727C
-    BOX_ADDR = None
+    BOX_ADDR = 0x08C9A144                # Box 1, Platz 1 (Diagnose: Raupy Lv. 3)
     BATTLE_DEFAULT = 0x081FD780
     BATTLE_SCAN = (0x081E0000, 0x08220000)
     ZONE_PTRS = ()
