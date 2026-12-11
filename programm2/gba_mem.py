@@ -35,6 +35,7 @@ class EmeraldReader:
     game = "e"
     RESULT_INFERRED = False
     FIELD_DELAY = 0.5
+    NEW_BATTLE_ON_ENEMY_CHANGE = True   # Gegner-Daten wechseln nur bei einem neuen Kampf
     PARTY_SLOT = pkm3.PARTY
 
     def __init__(self, read, game="e", map_label=None):

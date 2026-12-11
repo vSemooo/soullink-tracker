@@ -444,10 +444,13 @@ class EventTracker:
         if self.battle and self.battle["dto"] is None and fighting and now - self.battle["start"] > 0.3:
             self.battle["dto"] = r.find_dto(self.last_enemy)
 
+        new_battle = False
         if self.battle and self.battle["dto"]:
             info = r.read_dto(self.battle["dto"])
             if self.battle.get("announced") and info["enemy"] and \
                     {m["pid"] for m in info["enemy"]} != {e["pid"] for e in self.battle["enemy"]}:
+                # GBA: andere Gegner = schon der nächste Kampf (beim Vorspulen ohne erkennbare Pause dazwischen)
+                new_battle = getattr(r, "NEW_BATTLE_ON_ENEMY_CHANGE", False)
                 info = {"enemy": None, "player": None, "result": 0}   # Speicher wurde überschrieben
             b = self.battle
             if not b["announced"] and info["enemy"]:
@@ -522,7 +525,7 @@ class EventTracker:
                 and now - self.no_battle_since >= 0.5 and now - getattr(self, "_quick_t", 0) >= 1.0):
             self._quick_t = now          # schneller Fang: Pokémon steht schon im Team/in der Box
             quick = self._caught_anyway(self.battle)
-        if not fighting and self.battle is not None and (quick or now - self.no_battle_since >= self.END_DELAY):
+        if self.battle is not None and (new_battle or (not fighting and (quick or now - self.no_battle_since >= self.END_DELAY))):
             b = self.battle
             res = None
             if quick:
@@ -535,6 +538,8 @@ class EventTracker:
                     res = self._infer_result(b, now)      # None = noch warten (Pokédex/Spitzname)
                 if res in ("geflohen", "gegner_geflohen", "unbekannt", "besiegt") and self._caught_anyway(b):
                     res = "gefangen"        # z. B. beim Vorspulen war das Ergebnis-Feld schon weg
+            if new_battle and res is None:
+                res = "unbekannt"
             if res is not None or not (b.get("announced") and b.get("wild")):
                 self.battle = None
                 if (b.get("announced") and not b.get("wild") and not b.get("rest")
