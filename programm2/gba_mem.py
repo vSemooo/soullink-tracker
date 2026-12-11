@@ -171,6 +171,10 @@ class EmeraldReader:
             return None
         return any(struct.unpack_from("<H", raw, i * 4)[0] for i in range(16))
 
+    def tutorial_done(self):
+        """Smaragd: Die Challenge beginnt mit den ersten Pokébällen."""
+        return self.has_balls()
+
     def badges(self):
         s1 = self._save1()
         if s1 is None:

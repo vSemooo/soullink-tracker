@@ -519,7 +519,13 @@ class Run:
             p["tut_known"] = True
             if ev.get("done") and not p.get("tut_done"):
                 p["tut_done"] = True
-                self.log(slot, f"{p['name']}: Fang-Tutorial erkannt – ab jetzt zählen wilde Begegnungen.")
+                if self.g.get("game") == "e":
+                    self.log(slot, f"{p['name']}: erste Pokébälle erhalten – ab jetzt zählen wilde Begegnungen.")
+                else:
+                    self.log(slot, f"{p['name']}: Fang-Tutorial erkannt – ab jetzt zählen wilde Begegnungen.")
+            if ev.get("done") and self.g.get("game") == "e" and not self.started(slot) and st.get("late_start", True):
+                p["started"] = True       # Smaragd (Hausregel): Start mit den ersten Pokébällen
+                self.log(slot, f"Ab jetzt läuft die Nuzlocke-Challenge für {p['name']}.")
             return {}
         if k == "trainerkampf_start":
             p["fight"] = time.time()
@@ -529,7 +535,7 @@ class Run:
             p["fight_end"] = time.time()
 
             have_starter = (self.area(STARTER_LABEL, create=False) or {}).get(slot) or p.get("team")
-            if not self.started(slot) and have_starter and st.get("late_start", True):
+            if not self.started(slot) and have_starter and st.get("late_start", True) and self.g.get("game") != "e":
                 p["started"] = True
                 self.log(slot, f"Erster Trainerkampf vorbei – ab jetzt läuft die Nuzlocke-Challenge für {p['name']}.")
             return {}
@@ -547,8 +553,12 @@ class Run:
             p["battle"] = {"label": ev.get("label"), "mons": ev.get("mons"), "t": time.time()}
             if not p.get("pre_tut_logged"):
                 p["pre_tut_logged"] = True
-                self.log(slot, f"{p['name']}: wilder Kampf vor dem Fang-Tutorial – zählt nicht. Begegnungen "
-                               f"zählen erst nach dem Tutorial.")
+                if self.g.get("game") == "e":
+                    self.log(slot, f"{p['name']}: wilder Kampf ohne Pokébälle – zählt nicht. Begegnungen "
+                                   f"zählen erst ab den ersten Pokébällen.")
+                else:
+                    self.log(slot, f"{p['name']}: wilder Kampf vor dem Fang-Tutorial – zählt nicht. Begegnungen "
+                                   f"zählen erst nach dem Tutorial.")
             return {}
 
         if k in ("begegnung_start", "begegnung_ende"):
