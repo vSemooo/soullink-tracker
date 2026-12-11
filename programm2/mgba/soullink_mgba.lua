@@ -36,11 +36,25 @@ local function handle(id)
     c.buf = c.buf:sub(9)
     local out
     if addr == 0xFFFFFFFF then
+      -- Spielcode direkt aus dem ROM-Kopf (0x080000AC) lesen, z. B. „BPED“ = Smaragd DE
       local code = "????"
-      if emu then code = (emu:getGameCode() or "????"):gsub("^AGB%-", "") end
-      out = (code .. "    "):sub(1, 4) .. string.rep("\0", 4)
+      if emu then
+        local ok, r = pcall(function() return emu:readRange(0x080000AC, 4) end)
+        if ok and r and #r == 4 then
+          code = r
+        else
+          local ok2, r2 = pcall(function() return emu:getGameCode() end)
+          if ok2 and r2 then code = (r2:gsub("^AGB%-", "") .. "????"):sub(1, 4) end
+        end
+      end
+      out = code .. string.rep("\0", 4)
     elseif len > 0 and len <= MAXLEN and emu then
-      out = emu:readRange(addr, len)
+      local ok, r = pcall(function() return emu:readRange(addr, len) end)
+      if ok and r and #r == len then
+        out = r
+      else
+        out = string.rep("\0", len)
+      end
     else
       out = string.rep("\0", math.min(len, MAXLEN))
     end
