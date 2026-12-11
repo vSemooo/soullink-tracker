@@ -412,21 +412,24 @@ class XYReader:
 
 
 class ORASReader(XYReader):
-    """Omega Rubin / Alpha Saphir: gleiches Pokémon-Format wie X/Y, aber andere Speicheradressen.
-    Noch NICHT per Diagnose bestätigt: Team und Kampf werden gesucht, Box/Orden/Ort/Beutel sind bis zur
-    Diagnose aus (None) – das Gebiet wird bis dahin von Hand gewählt bzw. beim Fang aus dem Fangort genommen."""
+    """Omega Rubin / Alpha Saphir: gleiches Pokémon-Format wie X/Y, andere Speicheradressen.
+    Per Diagnose mit Alpha Saphir (DE) in Azahar ermittelt (11.12.2026, Route 101/102):
+      Team 08CF727C · Kampfblock 081FD780 (Gegner wie bei X/Y +0x1748) · Kampf-Ort 08803BEE/08803E02
+      Geld 08C6DDD0, Orden direkt dahinter · Beutel „Items“ 08C6AC80.
+    Noch offen: Box und Feld-Ort (Gebiet außerhalb von Kämpfen)."""
     game = "as"
-    PARTY_ADDR = None                    # wird beim ersten Lesen im Speicher gesucht
+    PARTY_ADDR = 0x08CF727C
     BOX_ADDR = None
-    BATTLE_DEFAULT = None
-    BATTLE_SCAN = (0x08000000, 0x08400000)
+    BATTLE_DEFAULT = 0x081FD780
+    BATTLE_SCAN = (0x081E0000, 0x08220000)
     ZONE_PTRS = ()
     ZONE_FALLBACK = None
-    BADGE_ADDR = None
-    BAG_ITEMS = None
-    BATTLE_LOC = None
-    LIVE_SCAN = (0x08200000, 0x08400000)
-    CATCH_SCAN = (0x08700000, 0x08900000)
+    BADGE_ADDR = 0x08C6DDD4
+    BAG_ITEMS = 0x08C6AC80
+    BATTLE_LOC = (0x08803BEE, 0x08803E02)
 
     def __init__(self, read, game="as", map_label=None):
         super().__init__(read, game, map_label)
+
+    def _valid_locs(self):
+        return set(range(170, 356, 2))      # Hoenn-Orte (Gen-6-Ortsliste 170–354)
