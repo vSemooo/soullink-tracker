@@ -608,10 +608,115 @@ def part_kampf_ort(where):
         print(f"Gespeichert: {fn7}")
 
 
+GAME_NAMES = {"x": "X", "y": "Y", "or": "Omega Rubin", "as": "Alpha Saphir", "us": "Ultra Sonne", "um": "Ultra Mond"}
+SITUATIONS = {"1": ("wild", "wilder Kampf"), "2": ("trainer", "Trainerkampf"), "3": ("draussen", "draußen, kein Kampf"),
+              "4": ("box", "draußen, Pokémon in Box 1 Platz 1")}
+
+
+def _ask(text, default=""):
+    try:
+        v = input(text).strip()
+    except EOFError:
+        v = ""
+    return v or default
+
+
+def _dump_range(rpc, lo, hi, label):
+    """Bereich in 64-KB-Stücken lesen und gepackt zurückgeben (mit Fortschritt)."""
+    import zlib
+    comp = zlib.compressobj(6)
+    out = []
+    n = (hi - lo) // 0x10000
+    for i, base in enumerate(range(lo, hi, 0x10000)):
+        try:
+            buf = rpc.read(base, 0x10000)
+        except OSError:
+            buf = None
+        out.append(comp.compress(buf if buf and len(buf) == 0x10000 else bytes(0x10000)))
+        if i % 64 == 0 or i == n - 1:
+            print(f"\r  {label}: {100 * (i + 1) // n:3d} %", end="", flush=True)
+    out.append(comp.flush())
+    print()
+    return b"".join(out)
+
+
+def part_abzug():
+    """Geführter Speicherabzug: fragt Situation, Ort und Geld ab und packt alles in EINE Zip-Datei."""
+    import json as _json
+    import zipfile
+    rpc = _rpc_game()
+    if not rpc:
+        print("Azahar antwortet nicht. Läuft Azahar, und ist unter Debug → Weiteres der RPC-Server an?")
+        return False
+    game = None
+    try:
+        from azahar import AzaharRPC, TITLES
+        a = AzaharRPC()
+        a.connect()
+        game = TITLES.get(a.title)
+    except Exception:
+        pass
+    gen7 = game in ("us", "um")
+    if not game:
+        try:
+            gen7 = any(rpc.read(0x33F00000, 0x10000) or b"")
+        except OSError:
+            gen7 = False
+    print(f"\nSpiel: {GAME_NAMES.get(game, 'unbekannt')}{' (7. Generation)' if gen7 else ''}\n")
+    print("Was ist gerade auf dem Bildschirm?")
+    for k, (_, t) in SITUATIONS.items():
+        print(f"  {k} = {t}")
+    sit = _ask("Zahl: ", "1")
+    key, sit_text = SITUATIONS.get(sit, SITUATIONS["1"])
+    where = _ask("Wo bist du (z. B. Route 1)? ", "?")
+    money = _ask("Wie viel Geld hast du (nur die Zahl)? ", "")
+    extra = ""
+    if key == "wild":
+        extra = _ask("Welches wilde Pokémon mit Level (z. B. Yungpick Lv3)? ", "")
+    elif key == "trainer":
+        extra = _ask("Gegen wen (z. B. Hau)? ", "")
+    elif key == "box":
+        extra = _ask("Welches Pokémon liegt in Box 1 Platz 1 (mit Level)? ", "")
+    hp = _ask("KP deines ersten Pokémon (z. B. 18/22, leer = egal): ", "")
+    print("\nSichere Speicher … bitte das Spiel nicht weiterspielen, bis „Fertig“ kommt.")
+    t0 = time.time()
+    parts = {"speicher_08000000.bin.z": _dump_range(rpc, 0x08000000, 0x09000000, "Bereich 1")}
+    if gen7:
+        parts["speicher_30000000.bin.z"] = _dump_range(rpc, 0x30000000, 0x34800000, "Bereich 2 (Gen 7)")
+    info = {"spiel": game, "situation": sit_text, "ort": where, "geld": money, "info": extra, "kp": hp,
+            "zeit": time.strftime("%Y-%m-%d %H:%M:%S"), "dauer_s": round(time.time() - t0, 1)}
+    d = os.path.join(OUT_DIR, "abzuege")
+    os.makedirs(d, exist_ok=True)
+    safe = lambda x: "".join(c if c.isalnum() else "_" for c in x)[:24].strip("_")
+    fn = os.path.join(d, "_".join(filter(None, [GAME_NAMES.get(game, "Spiel").replace(" ", ""), key, safe(where),
+                                                 ("Geld" + safe(money)) if money else "", time.strftime("%H%M%S")])) + ".zip")
+    with zipfile.ZipFile(fn, "w", zipfile.ZIP_STORED) as z:
+        for name, data in parts.items():
+            z.writestr(name, data)
+        z.writestr("info.json", _json.dumps(info, ensure_ascii=False, indent=1))
+    log(f"Abzug: {info} -> {fn}")
+    print(f"\nFertig ({info['dauer_s']} s). Gespeichert:\n  {fn}\nDiese Datei bitte an Claude schicken.")
+    return True
+
+
 def main():
     log(f"Diagnose Citra · {time.strftime('%Y-%m-%d %H:%M:%S')} · Python {sys.version.split()[0]} · {sys.platform}")
     mode = (sys.argv[1] if len(sys.argv) > 1 else "").strip()
     if not mode and sys.stdin and sys.stdin.isatty():
+        print("SoulLink-Diagnose\n  Enter = Speicherabzug machen (empfohlen)\n  x     = weitere Optionen (alte Diagnose)")
+        if _ask("> ", "").lower() != "x":
+            while True:
+                try:
+                    part_abzug()
+                except Exception as e:
+                    print(f"Fehler: {e!r}")
+                    log(f"  Fehler: {e!r}")
+                if _ask("\nNoch einen Abzug machen? Enter = ja, n = beenden: ", "").lower().startswith("n"):
+                    break
+            path = os.path.join(OUT_DIR, "diagnose_citra.txt")
+            with open(path, "a", encoding="utf-8") as f:
+                f.write("\n".join(LOG) + "\n\n")
+            return
         print("Wo steht deine Spielfigur gerade?\n  1 = im Freien (kein Kampf)\n  2 = in einem wilden Kampf\n"
               "  3 = in einer Horde\n  4 = in einem Trainerkampf\n  5 = Ort-Diagnose (Gebietserkennung)\n  6 = Zonentabelle aus RomFS-Dump suchen\n  7 = Geld/Orden finden\n  8 = Gebietswechsel live messen\n  9 = Kampf-Ort sichern (in einem wilden Kampf)")
         mode = input("Zahl eingeben und Enter: ").strip()
