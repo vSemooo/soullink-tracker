@@ -534,6 +534,13 @@ class Run:
                 self.log(slot, f"Erster Trainerkampf vorbei – ab jetzt läuft die Nuzlocke-Challenge für {p['name']}.")
             return {}
 
+        if k == "begegnung_start" and ev.get("partner") and ev.get("mons"):
+            # Doppelkampf mit Begleiter (Silvana im Ewigwald usw.) zählt nicht (Hausregel)
+            p["battle"] = {"label": ev.get("label"), "mons": ev.get("mons"), "t": time.time()}
+            names = " und ".join(self.species_name(m["species"]) for m in ev["mons"])
+            self.log(slot, f"{p['name']}: Doppelkampf mit Begleiter gegen {names} – zählt nicht.")
+            return {}
+
         if k == "begegnung_start" and ev.get("mons") and not self.tut_done(slot) and \
                 (ev.get("balls") is False or (p.get("tut_known") and ev.get("balls") is None)):
             # X/Y: noch keine Pokébälle = Fang-Tutorial noch nicht gemacht -> Kampf zählt nicht

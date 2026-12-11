@@ -35,6 +35,7 @@ BATTLE_TYPE_SAFARI = 1 << 5
 BATTLE_TYPE_ROAMER = 1 << 8
 BATTLE_TYPE_PAL_PARK = 1 << 9
 BATTLE_TYPE_CATCH_TUTORIAL = 1 << 10
+BATTLE_TYPE_AI_PARTNER = 1 << 6      # Kampf mit Begleiter (z. B. Silvana im Ewigwald)
 
 RESULTS = {1: "besiegt", 2: "verloren", 3: "unentschieden", 4: "gefangen", 5: "geflohen", 6: "gegner_geflohen"}
 
@@ -480,6 +481,8 @@ class EventTracker:
                                "mons": b["enemy"], "safari": bool(info["type"] & BATTLE_TYPE_SAFARI),
                                "roamer": b["roamer"], "roamer_slot": b["roamer_slot"], "static": static,
                                "honey": bool(st & STATUS_HONEY_TREE),
+                               "partner": isinstance(r, PlatinReader) and (bool(info["type"] & BATTLE_TYPE_AI_PARTNER)
+                                                                           or len(b["enemy"]) == 2),
                                "balls": r.has_balls() if hasattr(r, "has_balls") else None})
             if info["result"] in RESULTS:
                 b["result"] = info["result"]
