@@ -124,4 +124,5 @@ class AzaharRPC:
 
 
 # Titel-IDs (Europa/Nordamerika/Japan haben für X/Y dieselben IDs)
-TITLES = {0x0004000000055D00: "x", 0x0004000000055E00: "y"}
+TITLES = {0x0004000000055D00: "x", 0x0004000000055E00: "y",
+          0x000400000011C400: "or", 0x000400000011C500: "as"}

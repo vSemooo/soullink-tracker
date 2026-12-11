@@ -804,7 +804,7 @@ class Run:
                 n += 1
                 continue
             if m.get("enc_type") in self.ENC_GIFT or label is None or \
-                    (self.g.get("game") in ("x", "y") and not self.is_enc_loc(label)):
+                    (self.g.get("game") in ("x", "y", "or", "as") and not self.is_enc_loc(label)):
                 # Geschenk: eigenes Gebiet „Geschenk (Ort)“, ohne Nachfrage
                 b = self.area(GIFT_BASE + (label or 0))
                 e = self.make_enc(m, "gefangen", gift=True, imported=True)
@@ -1124,7 +1124,7 @@ def view(run):
     for slot, p in s["players"].items():
         caps = p.get("caps") or run.g.get("caps")
         b = p.get("badges")
-        if b is None and run.g.get("game") in ("x", "y"):
+        if b is None and run.g.get("game") in ("x", "y", "or", "as"):
             b = 0              # X/Y: Orden werden von Hand eingetragen, bis dahin 0
         if not caps or b is None:
             continue

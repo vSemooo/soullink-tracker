@@ -45,8 +45,17 @@ GAMEDATA_B2.update(game="b2", title="Schwarz 2", starter_places=[117])
 GAMEDATA_XY = json.load(open(os.path.join(HERE, "gamedata_xy_de.json"), encoding="utf-8"))
 GAMEDATA_X = dict(GAMEDATA_XY, game="x", title="X", starter_places=[10])
 GAMEDATA_Y = dict(GAMEDATA_XY, game="y", title="Y", starter_places=[10])
-GAMEDATAS = {"platin": GAMEDATA, "b2": GAMEDATA_B2, "x": GAMEDATA_X, "y": GAMEDATA_Y}
-CONSOLE_OF_GAME = {"platin": "ds", "b2": "ds", "x": "3ds", "y": "3ds"}
+# Omega Rubin / Alpha Saphir: gleiche Gen-6-Daten (Orte 170–354 sind die Hoenn-Orte), eigene Caps und Gebiete
+ORAS_ENC = [204 + 2 * i for i in range(34)] + [272, 274, 278, 280, 282, 284, 286, 288, 290, 294, 296, 298, 300, 302,
+            304, 306, 308, 310, 312, 316, 320, 324, 326, 328, 330, 332, 334, 336, 338, 340, 342, 344, 346, 350, 352,
+            184, 196]
+ORAS_CAPS = {"gyms": [14, 16, 21, 28, 30, 35, 45, 46], "e4": [52, 53, 54, 55], "champ": 59}
+GAMEDATA_OR = dict(GAMEDATA_XY, game="or", title="Omega Rubin", starter_places=[204], caps=ORAS_CAPS,
+                   enc_locations=ORAS_ENC, map_label=[])
+GAMEDATA_AS = dict(GAMEDATA_OR, game="as", title="Alpha Saphir")
+GAMEDATAS = {"platin": GAMEDATA, "b2": GAMEDATA_B2, "x": GAMEDATA_X, "y": GAMEDATA_Y, "or": GAMEDATA_OR, "as": GAMEDATA_AS}
+CONSOLE_OF_GAME = {"platin": "ds", "b2": "ds", "x": "3ds", "y": "3ds", "or": "3ds", "as": "3ds"}
+GEN6 = ("x", "y", "or", "as")
 GAME_OF_CODE = {"CPU": "platin", "IRE": "b2", "IRD": "b2"}
 CHARS = {int(k, 16): v for k, v in GAMEDATA["chars"].items()}
 DEFAULT_PORT = 8765
@@ -59,7 +68,7 @@ def decode_nick(hexstr, game="platin"):
         c = struct.unpack_from("<H", raw, i)[0]
         if c == 0xFFFF:
             break
-        if game in ("b2", "x", "y"):        # Gen 5/6: Unicode
+        if game in ("b2",) + GEN6:        # Gen 5/6: Unicode
             if c == 0:
                 break
             out.append(chr(c) if c < 0xD800 else "")
@@ -155,7 +164,7 @@ class GameWatcher(threading.Thread):
                     m["level"] = pkm4.level_from_exp(m["exp"], b[6])
                     m["stats"] = pkm4.calc_stats(m["species"], b[:6], m["ivs"], m["evs"], m["level"], m["nature"])
                     m["maxhp"] = m["hp"] = m["stats"][0]
-        if ev.get("kind") == "team" and self.game not in ("x", "y"):
+        if ev.get("kind") == "team" and self.game not in GEN6:
             import pkm4
             for m in ev.get("mons") or []:
                 if m.get("is_egg"):
@@ -218,7 +227,7 @@ class GameWatcher(threading.Thread):
 
     def _connect_3ds(self):
         from azahar import AzaharRPC, TITLES
-        from xy_mem import XYReader
+        from xy_mem import XYReader, ORASReader
         rpc = AzaharRPC()
         try:
             rpc.connect()
@@ -228,9 +237,10 @@ class GameWatcher(threading.Thread):
             return None
         game = TITLES.get(rpc.title, self.only_game)
         if rpc.title and rpc.title not in TITLES:
-            self.status = "Azahar läuft, aber nicht mit Pokémon X oder Y"
+            self.status = "Azahar läuft, aber nicht mit Pokémon X, Y, Omega Rubin oder Alpha Saphir"
             return None
-        reader = XYReader(rpc.read, game, GAMEDATAS.get(game, GAMEDATA_Y).get("map_label"))
+        cls = ORASReader if game in ("or", "as") else XYReader
+        reader = cls(rpc.read, game, GAMEDATAS.get(game, GAMEDATA_Y).get("map_label"))
         try:
             if not reader.party():
                 self.status = "Azahar verbunden – noch kein Pokémon im Team (Spielstand laden / Starter holen)"

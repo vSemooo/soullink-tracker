@@ -75,8 +75,8 @@ const sprite=sp=>`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprit
 const img=(sp,c='sp')=>sp>0?`<img class="${c}" alt="" src="${sprite(sp)}" onerror="this.style.visibility='hidden'">`:'';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const spName=sp=>G.species[sp]||('#'+sp);
-const KALOS=[43,44,45,46,47,48,49,50];
-const BADGE_SET={platin:[25,26,27,28,29,30,31,32],b2:[34,35,36,37,38,39,41,42],x:KALOS,y:KALOS};
+const KALOS=[43,44,45,46,47,48,49,50],HOENN=[17,18,19,20,21,22,23,24];
+const BADGE_SET={platin:[25,26,27,28,29,30,31,32],b2:[34,35,36,37,38,39,41,42],x:KALOS,y:KALOS,or:HOENN,as:HOENN};
 const bimg=i=>`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges/${i}.png`;
 const wrap=(t,h)=>BOX?`<div class="box">${t?`<div class="ttl">${t}</div>`:''}${h}</div>`:h;
 

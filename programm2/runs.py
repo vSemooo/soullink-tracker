@@ -7,7 +7,7 @@ import time
 
 import rules
 
-TITLES = {"platin": "Platin", "b2": "Schwarz 2", "x": "X", "y": "Y"}
+TITLES = {"platin": "Platin", "b2": "Schwarz 2", "x": "X", "y": "Y", "or": "Omega Rubin", "as": "Alpha Saphir"}
 
 
 FOLDER_OTHER = "Sonstige"

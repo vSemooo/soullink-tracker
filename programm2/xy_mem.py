@@ -62,6 +62,9 @@ def decode_slot(raw):
 
 class XYReader:
     game = "y"
+    # Adressen (per Diagnose mit Pokémon Y DE ermittelt). Andere Spiele überschreiben sie; None = unbekannt.
+    PARTY_ADDR, BOX_ADDR, BATTLE_DEFAULT, BATTLE_SCAN = PARTY_ADDR, BOX_ADDR, BATTLE_DEFAULT, BATTLE_SCAN
+    ZONE_PTRS, ZONE_FALLBACK, BADGE_ADDR, BAG_ITEMS, BATTLE_LOC = ZONE_PTRS, ZONE_FALLBACK, BADGE_ADDR, BAG_ITEMS, BATTLE_LOC
     RESULT_INFERRED = True       # kein Ergebnis-Feld bekannt: Ausgang aus KP / neuem Pokémon ableiten
     FIELD_DELAY = 0.5            # kurz warten (Pokédex, Spitzname); ein späterer Fang wird per fix_caught korrigiert
 
@@ -69,7 +72,7 @@ class XYReader:
         self.read = read
         self.game = game
         self.map_label = map_label or []
-        self._party_addr = PARTY_ADDR
+        self._party_addr = self.PARTY_ADDR
         self._battle = None
         self._battle_scan = float("-inf")
         self._battle_gone = float("-inf")
@@ -97,13 +100,14 @@ class XYReader:
         return mons or None
 
     def party(self):
-        try:
-            mons = self._read_party_at(self._party_addr)
-        except OSError:
-            raise
+        mons = self._read_party_at(self._party_addr) if self._party_addr else None
         if mons:
             self._otid = mons[0]["otid"]
             return mons
+        now = time.time()
+        if now - getattr(self, "_party_scan", float("-inf")) < 10.0:      # teure Suche (16 MB) nur selten
+            return None
+        self._party_scan = now
         found = self._find_party()
         if found:
             self._party_addr = found
@@ -122,7 +126,7 @@ class XYReader:
             if mem[k:k + 4] == b"\0\0\0\0":
                 continue
             m = decode_slot(mem[k:k + SLOT])
-            if not m or (BATTLE_SCAN[0] <= lo + k < BATTLE_SCAN[1]):
+            if not m or (self.BATTLE_SCAN[0] <= lo + k < self.BATTLE_SCAN[1]):
                 continue
             if self._otid is not None and m["otid"] != self._otid:
                 continue
@@ -131,9 +135,11 @@ class XYReader:
 
     def boxes(self):
         out = []
+        if self.BOX_ADDR is None:
+            return out
         size = BOX_SLOTS * pkm6.STORED
         for bx in range(NUM_BOXES):
-            raw = self.read(BOX_ADDR + bx * size, size)
+            raw = self.read(self.BOX_ADDR + bx * size, size)
             for s in range(BOX_SLOTS):
                 chunk = raw[s * pkm6.STORED:(s + 1) * pkm6.STORED]
                 if chunk[:8] == b"\0" * 8:
@@ -146,7 +152,7 @@ class XYReader:
 
     def zone(self):
         n = len(self.map_label) or 360
-        for pa in ZONE_PTRS:
+        for pa in self.ZONE_PTRS:
             try:
                 p = struct.unpack("<I", self.read(pa, 4))[0]
                 if HEAP[0] <= p < HEAP[1]:
@@ -155,8 +161,10 @@ class XYReader:
                         return z
             except OSError:
                 pass
+        if self.ZONE_FALLBACK is None:
+            return None
         try:
-            z = struct.unpack("<I", self.read(ZONE_FALLBACK, 4))[0]
+            z = struct.unpack("<I", self.read(self.ZONE_FALLBACK, 4))[0]
             return z if 0 <= z < n else None
         except OSError:
             return None
@@ -181,8 +189,10 @@ class XYReader:
 
     def battle_location(self):
         """Orts-ID des laufenden wilden Kampfes (wie der spätere Fangort) oder None."""
+        if not self.BATTLE_LOC:
+            return None
         try:
-            a, b = (struct.unpack("<H", self.read(x, 2))[0] for x in BATTLE_LOC)
+            a, b = (struct.unpack("<H", self.read(x, 2))[0] for x in self.BATTLE_LOC)
         except OSError:
             return None
         if a != b or not a or a not in self._valid_locs():
@@ -197,8 +207,10 @@ class XYReader:
 
     def has_balls(self):
         """Hat der Spieler Pokébälle im Beutel? None = nicht lesbar. Vor dem Fang-Tutorial: False."""
+        if self.BAG_ITEMS is None:
+            return None
         try:
-            raw = self.read(BAG_ITEMS, 0x640)
+            raw = self.read(self.BAG_ITEMS, 0x640)
         except OSError:
             return None
         found = False
@@ -214,8 +226,10 @@ class XYReader:
 
     def badges(self):
         """Orden = gesetzte Bits im Orden-Byte (liegt direkt hinter dem Geld im Spielstand)."""
+        if self.BADGE_ADDR is None:
+            return None
         try:
-            b = self.read(BADGE_ADDR, 1)[0]
+            b = self.read(self.BADGE_ADDR, 1)[0]
         except OSError:
             return None
         return bin(b).count("1")
@@ -233,10 +247,10 @@ class XYReader:
         now = time.time()
         if self._battle and self._battle_ok(self._battle):
             return True
-        if self._battle_ok(BATTLE_DEFAULT):
-            self._battle = BATTLE_DEFAULT
+        if self.BATTLE_DEFAULT and self._battle_ok(self.BATTLE_DEFAULT):
+            self._battle = self.BATTLE_DEFAULT
             return True
-        if now - self._battle_scan > 15.0:         # teure Suche (2 MB) nur selten – der Kampf liegt fast immer an BATTLE_DEFAULT
+        if now - self._battle_scan > 15.0:         # teure Suche (2 MB) nur selten – der Kampf liegt fast immer an self.BATTLE_DEFAULT
             self._battle_scan = now
             self._battle = self._scan_battle()
             if self._battle:
@@ -251,7 +265,7 @@ class XYReader:
         if not party:
             return None
         key = struct.pack("<I", party[0]["ec"])
-        lo, hi = BATTLE_SCAN
+        lo, hi = self.BATTLE_SCAN
         mem = self.read(lo, hi - lo)
         i = mem.find(key)
         while i >= 0:
@@ -395,3 +409,24 @@ class XYReader:
 
     def find_roamer_slot(self, pid, species, level):
         return None
+
+
+class ORASReader(XYReader):
+    """Omega Rubin / Alpha Saphir: gleiches Pokémon-Format wie X/Y, aber andere Speicheradressen.
+    Noch NICHT per Diagnose bestätigt: Team und Kampf werden gesucht, Box/Orden/Ort/Beutel sind bis zur
+    Diagnose aus (None) – das Gebiet wird bis dahin von Hand gewählt bzw. beim Fang aus dem Fangort genommen."""
+    game = "as"
+    PARTY_ADDR = None                    # wird beim ersten Lesen im Speicher gesucht
+    BOX_ADDR = None
+    BATTLE_DEFAULT = None
+    BATTLE_SCAN = (0x08000000, 0x08400000)
+    ZONE_PTRS = ()
+    ZONE_FALLBACK = None
+    BADGE_ADDR = None
+    BAG_ITEMS = None
+    BATTLE_LOC = None
+    LIVE_SCAN = (0x08200000, 0x08400000)
+    CATCH_SCAN = (0x08700000, 0x08900000)
+
+    def __init__(self, read, game="as", map_label=None):
+        super().__init__(read, game, map_label)
