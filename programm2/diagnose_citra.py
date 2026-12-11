@@ -648,21 +648,22 @@ def part_abzug():
     if not rpc:
         print("Azahar antwortet nicht. Läuft Azahar, und ist unter Debug → Weiteres der RPC-Server an?")
         return False
-    game = None
+    game, title, procs = None, None, []
     try:
         from azahar import AzaharRPC, TITLES
         a = AzaharRPC()
         a.connect()
+        title = a.title
         game = TITLES.get(a.title)
+        procs = [(p, f"{t:016X}") for p, t in a.processes()]
     except Exception:
         pass
-    gen7 = game in ("us", "um")
-    if not game:
-        try:
-            gen7 = any(rpc.read(0x33F00000, 0x10000) or b"")
-        except OSError:
-            gen7 = False
-    print(f"\nSpiel: {GAME_NAMES.get(game, 'unbekannt')}{' (7. Generation)' if gen7 else ''}\n")
+    try:
+        gen7 = game in ("us", "um") or any(rpc.read(0x33F00000, 0x10000) or b"")
+    except OSError:
+        gen7 = game in ("us", "um")
+    print(f"\nSpiel: {GAME_NAMES.get(game, 'unbekannt')}{' · 7. Generation erkannt' if gen7 else ''}"
+          f"  (Titel-ID {title or 0:016X})\n")
     print("Was ist gerade auf dem Bildschirm?")
     for k, (_, t) in SITUATIONS.items():
         print(f"  {k} = {t}")
@@ -683,7 +684,7 @@ def part_abzug():
     parts = {"speicher_08000000.bin.z": _dump_range(rpc, 0x08000000, 0x09000000, "Bereich 1")}
     if gen7:
         parts["speicher_30000000.bin.z"] = _dump_range(rpc, 0x30000000, 0x34800000, "Bereich 2 (Gen 7)")
-    info = {"spiel": game, "situation": sit_text, "ort": where, "geld": money, "info": extra, "kp": hp,
+    info = {"spiel": game, "titel_id": f"{title or 0:016X}", "prozesse": procs, "gen7": gen7, "situation": sit_text, "ort": where, "geld": money, "info": extra, "kp": hp,
             "zeit": time.strftime("%Y-%m-%d %H:%M:%S"), "dauer_s": round(time.time() - t0, 1)}
     d = os.path.join(OUT_DIR, "abzuege")
     os.makedirs(d, exist_ok=True)
