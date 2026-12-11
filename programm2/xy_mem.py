@@ -451,8 +451,10 @@ class ORASReader(XYReader):
 class USUMReader(XYReader):
     """Ultra Sonne / Ultra Mond (Gen 7). Pokémon-Format und Kampfblock wie Gen 6, aber im Gen-7-Speicher ab 0x30000000.
     Per Diagnose mit Ultra Sonne (DE) in Azahar ermittelt (11.12.2026, Route 1):
-      Team 33F7FA44 (Aufbau wie X/Y) · Kampfblock 3002E258 (Gegner +0x1748) · Live-KP-Strukturen ab 30000000.
-    Noch offen: Box, Geld/Prüfungen, Kampf-Ort, Feld-Ort, Fang-Kopie."""
+      Team 33F7FA44 (Aufbau wie X/Y, 2 Pokémon im Abstand 0x1E4 bestätigt) · Kampfblock 3002E258 (Gegner +0x1748)
+      Live-KP-Strukturen ab 30000000 · Kampf-Ort 301B187C/301B1880 (Route 1 = 8, Hauholi City = 20; nach dem Kampf
+      gelöscht) · Geld 33015210.
+    Noch offen: Box, Beutel, Feld-Ort, Fang-Kopie; Prüfungen werden von Hand eingetragen."""
     game = "us"
     PARTY_ADDR = 0x33F7FA44
     BOX_ADDR = None
@@ -465,7 +467,8 @@ class USUMReader(XYReader):
     ZONE_FALLBACK = None
     BADGE_ADDR = None
     BAG_ITEMS = None
-    BATTLE_LOC = None
+    BATTLE_LOC = (0x301B187C, 0x301B1880)
+    MONEY_ADDR = 0x33015210
 
     def __init__(self, read, game="us", map_label=None):
         super().__init__(read, game, map_label)
