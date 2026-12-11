@@ -24,6 +24,9 @@ OUT_DIR = os.environ.get("SOULLINK_APP_DIR") or os.path.dirname(
     os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 if os.path.basename(OUT_DIR).lower().startswith("programm"):
     OUT_DIR = os.path.dirname(OUT_DIR)     # nicht in „programm“ speichern – der Ordner wird bei Updates ersetzt
+if os.path.isdir(os.path.join(OUT_DIR, "daten")):
+    OUT_DIR = os.path.join(OUT_DIR, "daten", "diagnose")      # Tracker 2: alles Eigene liegt unter „daten“
+    os.makedirs(OUT_DIR, exist_ok=True)
 LOG = []
 
 
