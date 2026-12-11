@@ -29,7 +29,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))     # Programmdateien (Ordner 
 APP_DIR = (os.environ.get("SOULLINK_APP_DIR")   # vom Starter gesetzt: Ordner der EXE bzw. von start.py
            or (os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.abspath(__file__))))  # Speicherort
 sys.path.insert(0, HERE)
-SETTINGS_FILE = os.path.join(APP_DIR, "soullink_einstellungen.json")
+DATA_DIR = os.path.join(APP_DIR, "daten")      # Runs, Einstellungen, ROM-Daten – nach Spiel sortiert
+import runs as _runs  # noqa: E402
+_MOVED = _runs.organize(APP_DIR, DATA_DIR)      # einmaliger Umzug in die neue Ordnerstruktur
+SETTINGS_FILE = os.path.join(DATA_DIR, "einstellungen.json")
 
 import rules  # noqa: E402
 from platin_mem import EventTracker, PlatinReader  # noqa: E402
@@ -509,7 +512,7 @@ class Session:
         if self.cfg.get("values") == "original":
             self.log("Typen und Werte: Original.")
             return prof
-        rf = os.path.join(APP_DIR, "soullink_rom.json")
+        rf = os.path.join(DATA_DIR, "soullink_rom.json")
         if os.path.exists(rf):
             try:
                 d = json.load(open(rf, encoding="utf-8"))
@@ -520,7 +523,7 @@ class Session:
                 pass
         if "platin" not in prof:      # ältere Dateien (nur Platin)
             old = {}
-            for key, fn in (("types", self.cfg.get("types_file")), ("base", os.path.join(APP_DIR, "soullink_basiswerte.json"))):
+            for key, fn in (("types", self.cfg.get("types_file")), ("base", os.path.join(DATA_DIR, "soullink_basiswerte.json"))):
                 if fn and os.path.exists(fn):
                     try:
                         v = json.load(open(fn, encoding="utf-8"))
@@ -549,12 +552,11 @@ class Session:
         if self.mode in ("host", "solo"):
             solo = self.mode == "solo"
             import runs
-            runs.migrate(APP_DIR)
-            store = RunStore(runs.run_path(APP_DIR, c), solo=solo, game=c.get("game"), host=None if solo else name)
+            store = RunStore(runs.run_path(DATA_DIR, c), solo=solo, game=c.get("game"), host=None if solo else name)
             self.store = store
             try:
                 srv = ThreadingHTTPServer(("127.0.0.1" if solo else "0.0.0.0", self.port),
-                                          make_handler(store, "" if solo else code, (APP_DIR, dict(c))))
+                                          make_handler(store, "" if solo else code, (DATA_DIR, dict(c))))
             except OSError as e:
                 raise RuntimeError(f"Port {self.port} ist belegt – läuft der Tracker schon? ({e})")
             threading.Thread(target=srv.serve_forever, daemon=True).start()

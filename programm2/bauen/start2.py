@@ -6,7 +6,7 @@ Beim Start:
   2. Wenn ja: lädt den Ordner "programm" herunter und legt ihn neben die EXE.
   3. Startet den Tracker aus diesem Ordner. Ohne Internet: zuletzt geladene Version,
      und wenn es die noch nicht gibt, die in der EXE mitgelieferte.
-Der Run (soullink_run.json usw.) liegt neben der EXE und wird nie angefasst.
+Runs und Einstellungen liegen im Ordner „daten“ neben der EXE und werden beim Update nie angefasst.
 """
 import importlib.machinery
 import io
@@ -23,6 +23,8 @@ SUBDIR = "programm2"
 
 FROZEN = getattr(sys, "frozen", False)
 APP_DIR = os.path.dirname(os.path.abspath(sys.executable if FROZEN else __file__))
+if not FROZEN and os.path.basename(APP_DIR) == "bauen":          # ohne EXE: programm2/bauen/start2.py
+    APP_DIR = os.path.dirname(os.path.dirname(APP_DIR))
 CODE = os.path.join(APP_DIR, SUBDIR)
 VERSION_FILE = os.path.join(CODE, ".version")
 UA = {"User-Agent": "SoulLink-Tracker"}

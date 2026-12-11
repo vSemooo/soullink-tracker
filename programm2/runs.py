@@ -10,29 +10,159 @@ import rules
 TITLES = {"platin": "Platin", "b2": "Schwarz 2", "x": "X", "y": "Y"}
 
 
-def run_path(app_dir, cfg):
-    if cfg.get("run"):
-        return cfg["run"]
-    base = "nuzlocke_solo" if cfg.get("mode") == "solo" else "soullink_run"
-    return os.path.join(app_dir, base + ("_" + cfg["game"] if cfg.get("game") in ("b2", "x", "y") else "") + ".json")
+FOLDER_OTHER = "Sonstige"
 
 
-def migrate(app_dir):
-    """Alte Run-Dateien ohne Spiel im Namen: ein Schwarz-2-Run bekommt seine eigene Datei."""
-    for base in ("nuzlocke_solo", "soullink_run"):
-        old, new = os.path.join(app_dir, base + ".json"), os.path.join(app_dir, base + "_b2.json")
-        st = load(old) if os.path.exists(old) else None
-        if st and st.get("game") == "b2" and not os.path.exists(new):
-            try:
-                os.replace(old, new)
-            except OSError:
-                pass
-
-
-def archive_dir(app_dir):
-    d = os.path.join(app_dir, "alte_runs")
+def game_dir(data_dir, game):
+    """Ordner eines Spiels: daten/Platin, daten/Schwarz 2, daten/X, daten/Y (sonst daten/Sonstige)."""
+    d = os.path.join(data_dir, TITLES.get(game, FOLDER_OTHER))
     os.makedirs(d, exist_ok=True)
     return d
+
+
+def run_path(data_dir, cfg):
+    if cfg.get("run"):
+        return cfg["run"]
+    return os.path.join(game_dir(data_dir, cfg.get("game") or "platin"),
+                        "solo.json" if cfg.get("mode") == "solo" else "soullink.json")
+
+
+def migrate(data_dir):
+    """Früher: Dateien umbenennen. Heute erledigt organize() beim Start alles."""
+    return None
+
+
+def archive_dir(data_dir, game=None):
+    d = os.path.join(game_dir(data_dir, game or "platin"), "alte_runs")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def _archive_dirs(data_dir, game=None):
+    """Alle Archiv-Ordner (oder nur die eines Spiels + Sonstige)."""
+    out = []
+    names = [TITLES[game], FOLDER_OTHER] if game in TITLES else \
+        (sorted(os.listdir(data_dir)) if os.path.isdir(data_dir) else [])
+    for n in names:
+        d = os.path.join(data_dir, n, "alte_runs")
+        if os.path.isdir(d):
+            out.append(d)
+    return out
+
+
+def _unique(path):
+    base, ext = os.path.splitext(path)
+    i = 2
+    while os.path.exists(path):
+        path = f"{base}_{i}{ext}"
+        i += 1
+    return path
+
+
+def organize(app_dir, data_dir):
+    """Einmaliger Umzug in die neue Ordnerstruktur:
+    daten/<Spiel>/soullink.json, solo.json, alte_runs/ und daten/einstellungen.json.
+    Räumt außerdem die Reste vom EXE-Bauen weg. Wirft nie."""
+    try:
+        os.makedirs(data_dir, exist_ok=True)
+    except OSError:
+        return []
+    moved = []
+
+    def mv(src, dst):
+        try:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.move(src, _unique(dst))
+            moved.append(os.path.basename(src))
+        except OSError:
+            pass
+
+    # Einstellungen
+    old_set = os.path.join(app_dir, "soullink_einstellungen.json")
+    new_set = os.path.join(data_dir, "einstellungen.json")
+    if os.path.exists(old_set) and not os.path.exists(new_set):
+        mv(old_set, new_set)
+    # ROM-Daten
+    for fn in ("soullink_rom.json", "soullink_typen.json", "soullink_basiswerte.json"):
+        src = os.path.join(app_dir, fn)
+        if os.path.exists(src) and not os.path.exists(os.path.join(data_dir, fn)):
+            mv(src, os.path.join(data_dir, fn))
+    try:
+        st = json.load(open(new_set, encoding="utf-8"))
+        tf = st.get("types_file")
+        if tf and not os.path.exists(tf) and os.path.exists(os.path.join(data_dir, os.path.basename(tf))):
+            st["types_file"] = os.path.join(data_dir, os.path.basename(tf))
+            json.dump(st, open(new_set, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    except Exception:
+        pass
+    # Laufende Runs
+    try:
+        names = os.listdir(app_dir)
+    except OSError:
+        names = []
+    for fn in names:
+        m = re.fullmatch(r"(soullink_run|nuzlocke_solo)(?:_(b2|x|y))?\.json", fn)
+        if not m:
+            continue
+        src = os.path.join(app_dir, fn)
+        st = load(src) or {}
+        game = st.get("game") or m.group(2) or "platin"
+        dst = run_path(data_dir, {"game": game, "mode": "solo" if m.group(1) == "nuzlocke_solo" else "host"})
+        if os.path.exists(dst):
+            dst = os.path.join(archive_dir(data_dir, game), fn)
+        mv(src, dst)
+    # Alte Runs
+    old_arch = os.path.join(app_dir, "alte_runs")
+    if os.path.isdir(old_arch):
+        for fn in os.listdir(old_arch):
+            src = os.path.join(old_arch, fn)
+            if fn.endswith(".json") and os.path.isfile(src):
+                st = load(src) or {}
+                d = archive_dir(data_dir, st.get("game")) if st.get("game") in TITLES else \
+                    os.path.join(game_dir(data_dir, None), "alte_runs")
+                mv(src, os.path.join(d, fn))
+        try:
+            os.rmdir(old_arch)
+        except OSError:
+            pass
+    # Fenster-Profil
+    src = os.path.join(app_dir, ".tracker_fenster")
+    if os.path.isdir(src) and not os.path.exists(os.path.join(data_dir, ".tracker_fenster")):
+        mv(src, os.path.join(data_dir, ".tracker_fenster"))
+    # Reste vom EXE-Bauen (nicht in einem Git-Ordner, nicht neben Tracker 1)
+    if not os.path.isdir(os.path.join(app_dir, ".git")):
+        for d in ("build", "dist"):
+            p = os.path.join(app_dir, d)
+            if os.path.isdir(p) and any("SoulLink-Tracker-2" in x for x in os.listdir(p)):
+                shutil.rmtree(p, ignore_errors=True)
+                moved.append(d)
+        spec = os.path.join(app_dir, "SoulLink-Tracker-2.spec")
+        if os.path.exists(spec):
+            try:
+                os.remove(spec)
+                moved.append("SoulLink-Tracker-2.spec")
+            except OSError:
+                pass
+        bau = os.path.join(app_dir, "programm2", "bauen")
+        tracker1 = os.path.exists(os.path.join(app_dir, "EXE bauen.bat")) or os.path.isdir(os.path.join(app_dir, "programm"))
+        for fn in ("EXE 2 bauen.bat", "start2.py", "SoulLink.ico"):
+            if fn == "SoulLink.ico" and tracker1:
+                continue
+            p = os.path.join(app_dir, fn)
+            if os.path.exists(p) and os.path.exists(os.path.join(bau, fn)):
+                try:
+                    os.remove(p)
+                    moved.append(fn)
+                except OSError:
+                    pass
+        p = os.path.join(app_dir, "Tracker 2 starten (ohne EXE).bat")
+        if os.path.exists(p) and os.path.exists(os.path.join(app_dir, "programm2", "Tracker 2 starten (ohne EXE).bat")):
+            try:
+                os.remove(p)
+                moved.append(os.path.basename(p))
+            except OSError:
+                pass
+    return moved
 
 
 def summary(state):
@@ -65,13 +195,13 @@ def current(app_dir, cfg):
 
 def ensure_numbers(app_dir, cur_state=None, cur_path=None):
     """Jeder Run bekommt eine feste Nummer (Run 1, Run 2 …): ältere zuerst, neue Runs die nächste freie."""
-    d = archive_dir(app_dir)
     items = []
-    for fn in os.listdir(d):
-        if fn.endswith(".json"):
-            st = load(os.path.join(d, fn))
-            if st is not None:
-                items.append((st, os.path.join(d, fn)))
+    for d in _archive_dirs(app_dir):
+        for fn in os.listdir(d):
+            if fn.endswith(".json"):
+                st = load(os.path.join(d, fn))
+                if st is not None:
+                    items.append((st, os.path.join(d, fn)))
     if cur_state is not None:
         items.append((cur_state, None))            # läuft gerade: wird vom Tracker selbst gespeichert
     elif cur_path and os.path.exists(cur_path):
@@ -93,13 +223,13 @@ def ensure_numbers(app_dir, cur_state=None, cur_path=None):
 
 
 def list_archived(app_dir, game=None):
-    d = archive_dir(app_dir)
     out = []
-    for fn in os.listdir(d):
-        if fn.endswith(".json"):
-            st = load(os.path.join(d, fn))
-            if st and (game is None or st.get("game") in (None, game)):
-                out.append({"file": fn, **summary(st)})
+    for d in _archive_dirs(app_dir, game):
+        for fn in os.listdir(d):
+            if fn.endswith(".json"):
+                st = load(os.path.join(d, fn))
+                if st and (game is None or st.get("game") in (None, game)):
+                    out.append({"file": fn, **summary(st)})
     out.sort(key=lambda r: (r.get("nr") or 0, r.get("created") or 0), reverse=True)
     return out
 
@@ -117,7 +247,7 @@ def _archive(app_dir, cfg, state=None):
     tag = "_".join([time.strftime("%Y-%m-%d_%H-%M"), "Solo" if sm["solo"] else "SoulLink",
                     sm["game"].replace(" ", "")] + sm["players"])
     fn = re.sub(r"[^\w\-]+", "-", tag)[:80] + ".json"
-    dst = os.path.join(archive_dir(app_dir), fn)
+    dst = _unique(os.path.join(archive_dir(app_dir, state.get("game") or cfg.get("game")), fn))
     json.dump(state, open(dst, "w", encoding="utf-8"), ensure_ascii=False)
     if os.path.exists(src):
         os.remove(src)
@@ -140,10 +270,10 @@ def new_run(app_dir, cfg, store=None):
 
 
 def restore(app_dir, cfg, fn, store=None):
-    d = archive_dir(app_dir)
     fn = os.path.basename(fn)
-    path = os.path.join(d, fn)
-    st = load(path)
+    path = next((os.path.join(d, fn) for d in _archive_dirs(app_dir, cfg.get("game"))
+                 if os.path.exists(os.path.join(d, fn))), "")
+    st = load(path) if path else None
     if st is None:
         raise ValueError("Run nicht gefunden.")
     if store is not None:

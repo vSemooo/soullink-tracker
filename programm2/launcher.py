@@ -103,14 +103,13 @@ class Handler(BaseHTTPRequestHandler):
             q = parse_qs(urlparse(self.path).query)
             want = q.get("mode", [""])[0]
             wantg = q.get("game", [""])[0]
-            runs.migrate(sl.APP_DIR)
             try:
                 cfg_now = dict(sl.load_settings(), **({"mode": want} if want else {}), **({"game": wantg} if wantg else {}))
                 if s and s.store:
                     with s.store.lock:
-                        runs.ensure_numbers(sl.APP_DIR, s.store.run.s)
+                        runs.ensure_numbers(sl.DATA_DIR, s.store.run.s)
                 else:
-                    runs.ensure_numbers(sl.APP_DIR, None, runs.run_path(sl.APP_DIR, cfg_now))
+                    runs.ensure_numbers(sl.DATA_DIR, None, runs.run_path(sl.DATA_DIR, cfg_now))
             except Exception:
                 pass
             self._json({
@@ -120,10 +119,10 @@ class Handler(BaseHTTPRequestHandler):
                 "link": s.link if s else "", "link_ok": s.link_ok if s else False,
                 "game": s.game if s else "", "game_ok": bool(s and s.game.startswith("verbunden")),
                 "run": runs.summary(s.store.run.s) if s and s.store else
-                runs.current(sl.APP_DIR, dict(sl.load_settings(), **({"mode": want} if want else {}),
+                runs.current(sl.DATA_DIR, dict(sl.load_settings(), **({"mode": want} if want else {}),
                                               **({"game": wantg} if wantg else {}))),
                 "solo": (s.mode if s else (want or sl.load_settings().get("mode"))) == "solo",
-                "runs": runs.list_archived(sl.APP_DIR, (s.cfg.get("game") if s else None) or wantg
+                "runs": runs.list_archived(sl.DATA_DIR, (s.cfg.get("game") if s else None) or wantg
                                            or sl.load_settings().get("game")),
                 "error": STATE["error"], "logs": LOGS[-40:], "ips": local_ips(),
             })
@@ -144,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": f"ROM konnte nicht gelesen werden: {e}"})
             from urllib.parse import unquote
             name = unquote(self.headers.get("X-File-Name", "ROM"))[:120]
-            path = os.path.join(sl.APP_DIR, "soullink_rom.json")
+            path = os.path.join(sl.DATA_DIR, "soullink_rom.json")
             json.dump(rd, open(path, "w", encoding="utf-8"))
             game = sl.GAME_OF_CODE.get(code[:3], "platin")
             ref = sl.GAMEDATAS[game]
@@ -193,10 +192,10 @@ class Handler(BaseHTTPRequestHandler):
                     cfg["game"] = body["game"]
             try:
                 if self.path == "/api/new_run":
-                    fn = runs.new_run(sl.APP_DIR, cfg, store)
+                    fn = runs.new_run(sl.DATA_DIR, cfg, store)
                     log("Neuer Run gestartet." + (f" Alter Run archiviert als {fn}." if fn else ""))
                 else:
-                    fn = runs.restore(sl.APP_DIR, cfg, str(body.get("file", "")), store)
+                    fn = runs.restore(sl.DATA_DIR, cfg, str(body.get("file", "")), store)
                     log(f"Run wiederhergestellt: {fn}")
             except Exception as e:
                 return self._json({"error": f"Ging nicht: {e}"})
@@ -217,7 +216,7 @@ class Handler(BaseHTTPRequestHandler):
             sl.save_settings(cfg)
             for fn in ("soullink_rom.json", "soullink_typen.json", "soullink_basiswerte.json"):
                 try:
-                    os.remove(os.path.join(sl.APP_DIR, fn))
+                    os.remove(os.path.join(sl.DATA_DIR, fn))
                 except OSError:
                     pass
             return self._json({"ok": True})
@@ -229,6 +228,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def serve():
+    if getattr(sl, "_MOVED", None):
+        log("Ordner aufgeräumt – Runs und Einstellungen liegen jetzt im Ordner „daten“ (nach Spiel sortiert).")
     """Startfenster-Server starten (im Hintergrund). Gibt die Adresse zurück oder None."""
     srv = None
     for port in range(8766, 8776):
@@ -275,7 +276,7 @@ def open_app_window(url):
     exe = next((c for c in cands if c and os.path.isfile(c)), None)
     if not exe:
         return False
-    prof = os.path.join(sl.APP_DIR, ".tracker_fenster")
+    prof = os.path.join(sl.DATA_DIR, ".tracker_fenster")
     try:
         log("Öffne Tracker-Fenster …")
         t0 = time.time()
