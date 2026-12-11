@@ -14,6 +14,10 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
 .head{display:flex;align-items:center;gap:10px;margin-bottom:6px}
 .head i{width:22px;height:22px;border-radius:50%;background:linear-gradient(var(--red) 50%,#fff 50%);box-shadow:0 0 0 1px #555}
 h1{font-size:22px}.lead{color:var(--mute);font-size:13px;margin-bottom:8px}
+.stage{display:grid;grid-template-rows:1fr;transition:grid-template-rows .4s ease,opacity .35s ease}
+.stage>div{overflow:hidden;min-height:0}
+.stage.closed{grid-template-rows:0fr;opacity:0;pointer-events:none}
+.step .done{color:#4cc38a;margin-left:6px;opacity:0;transition:opacity .3s}.step.ok .done{opacity:1}
 .step{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:#7b84a0;margin:20px 0 8px;font-weight:600}
 .grid{display:grid;gap:10px}.c2{grid-template-columns:1fr 1fr}.c3{grid-template-columns:1fr 1fr 1fr}
 .opt{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;align-items:center;gap:12px;text-align:left;width:100%}
@@ -54,16 +58,19 @@ pre{white-space:pre-wrap;font-size:11px;color:var(--mute);max-height:180px;overf
  <div class="lead" id="lead">Konsole und Spiel wählen. Der Emulator wird automatisch gefunden.</div>
 
  <div id="form">
-  <div class="step">1 · Konsole</div>
+  <div class="step" id="h1">1 · Konsole<span class="done">✓</span></div>
   <div class="grid c2" id="consoles"></div>
-  <div class="step">2 · Spiel</div>
+  <div class="stage closed" id="st2"><div>
+  <div class="step" id="h2">2 · Spiel<span class="done">✓</span></div>
   <div class="grid c2" id="games"></div>
   <div class="romline" id="romline" hidden>
    <span class="muted" id="romtxt">Randomizer hat Typen/Werte geändert?</span>
    <button class="btn" id="rombtn" type="button">ROM einlesen</button><button class="btn" id="romforget" type="button" hidden>Vergessen</button>
    <input type="file" id="romfile" accept=".nds" hidden>
   </div>
-  <div class="step">3 · Spielweise</div>
+  </div></div>
+  <div class="stage closed" id="st3"><div>
+  <div class="step" id="h3">3 · Spielweise<span class="done">✓</span></div>
   <div class="grid c3">
    <button class="opt" type="button" data-mode="host"><div><b>Host</b><small>Partner verbindet sich</small></div></button>
    <button class="opt" type="button" data-mode="join"><div><b>Beitreten</b><small>Zum Partner verbinden</small></div></button>
@@ -76,7 +83,9 @@ pre{white-space:pre-wrap;font-size:11px;color:var(--mute);max-height:180px;overf
   <label id="hostbox" style="margin-top:10px" hidden>IP des Hosts (Hamachi/Radmin)<input type="text" id="host" autocomplete="off" placeholder="z. B. 25.12.34.56"></label>
   <div class="muted" id="ipbox" style="margin-top:10px" hidden>Deine IP für den Partner: <span id="ips"></span></div>
 
-  <div class="step">Run</div>
+  </div></div>
+  <div class="stage closed" id="st4"><div>
+  <div class="step">4 · Run</div>
   <div class="card" id="runcard"><span class="muted">Lädt …</span></div>
 
   <div id="err" class="err" hidden></div>
@@ -84,6 +93,7 @@ pre{white-space:pre-wrap;font-size:11px;color:var(--mute);max-height:180px;overf
    <label class="check"><input type="checkbox" id="auto"> Beim nächsten Mal direkt starten</label>
    <button class="btn pri" id="start" type="button">Run starten</button>
   </div>
+  </div></div>
  </div>
 
  <div id="running" hidden>
@@ -100,6 +110,10 @@ const CONSOLES=[['ds','Nintendo DS','melonDS','ico ds'],['3ds','Nintendo 3DS','A
 const GAMES={ds:[['platin','Pokémon Platin','Sinnoh','#6a6f86','Pt'],['b2','Pokémon Schwarz 2','Einall','#2b2f3a','S2']],
              '3ds':[['x','Pokémon X','Kalos','#2d5bd7','X'],['y','Pokémon Y','Kalos','#c8243b','Y']]};
 let con=null,game=null,mode=null,built=false,EM={},romName='';
+const picked={con:false,game:false,mode:false};   // Schritt für Schritt: nächster Schritt erst nach Klick
+function stages(){const a=picked.con,b=a&&picked.game&&!!game,c=b&&picked.mode&&!!mode;
+  $('st2').classList.toggle('closed',!a);$('st3').classList.toggle('closed',!b);$('st4').classList.toggle('closed',!c);
+  $('h1').classList.toggle('ok',a);$('h2').classList.toggle('ok',b);$('h3').classList.toggle('ok',c)}
 function pressed(sel,attr,v){document.querySelectorAll(sel).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[attr]===v)))}
 function renderConsoles(){
   $('consoles').innerHTML=CONSOLES.map(([k,n,emu,ic])=>{const e=EM[k]||{};
@@ -147,7 +161,9 @@ let opened=false;
 function openUi(s){const c=$('code').value.trim();location.href=s.ui_url+'&back='+encodeURIComponent(location.origin)+(c?'#code='+encodeURIComponent(c):'')}
 function setRom(n){romName=n||'';$('romtxt').textContent=n?'Typen/Werte aus '+n:'Randomizer hat Typen/Werte geändert? Dann ROM einlesen.';$('romforget').hidden=!n}
 document.addEventListener('click',async ev=>{const b=ev.target.closest('button');if(!b)return;const d=b.dataset;
-  if(d.con)setCon(d.con);else if(d.game)setGame(d.game);else if(d.mode)setMode(d.mode);
+  if(d.con){if(d.con!==con)picked.game=false;picked.con=true;setCon(d.con);stages()}
+  else if(d.game){picked.game=true;setGame(d.game);stages()}
+  else if(d.mode){picked.mode=true;setMode(d.mode);stages()}
   else if(d.run==='ask'){runAsk=true;renderRun()}else if(d.run==='no'){runAsk=false;renderRun()}
   else if(d.run==='new'){runAsk=false;const r=await (await fetch('/api/new_run',{method:'POST',body:JSON.stringify({mode,game})})).json();if(r.error)showErr(r.error);loadRun()}
   else if(d.restore){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Sicher? Nochmal klicken';return}
