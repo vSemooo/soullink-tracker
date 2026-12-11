@@ -13,12 +13,12 @@ DEFAULT_SETTINGS = {
     "level_cap": True,      # Level-Cap bis zur nächsten Arena
     "late_start": True,     # Challenge beginnt erst mit der ersten wilden Begegnung (Rivalenkampf zählt nicht)
     "dupes_partner": True,  # Dupes-Klausel zählt auch die Fänge des Partners
-    "dupes_failed": False,  # Dupes-Klausel zählt auch verpasste/tote Begegnungen
+    "dupes_failed": True,   # Dupes-Klausel zählt auch besiegte/verpasste Begegnungen (Hausregel)
     "faint_safety": True,   # Pokémon mit 0 KP im Team gilt als tot, auch wenn der Live-K.O. verpasst wurde
 }
 STATIC_BASE, ROAMER_BASE, EGG_BASE = 1000, 2000, 100000
 GIFT_BASE = 200000       # Geschenk als eigenes Gebiet: GIFT_BASE + Fangort
-SETTINGS_VERSION = 2
+SETTINGS_VERSION = 3
 
 
 def new_state(solo=False):
@@ -36,6 +36,8 @@ class Run:
             # v2: Partner-Dupes immer an, Typ-Regel gestrichen
             self.s["settings"]["dupes_partner"] = True
             self.s["settings"].pop("type_clause", None)
+            # v3: Dupes zählen auch besiegte/verpasste Begegnungen
+            self.s["settings"]["dupes_failed"] = True
             self.s["settings_v"] = SETTINGS_VERSION
 
     # ------------------------------------------------------------ Hilfen
@@ -595,7 +597,7 @@ class Run:
             if st["dupes"] and not special and self.fam_of(mon) in self.owned_families(slot):
                 a["extra"].append({"slot": slot, **self.make_enc(mon, "laufend", note="Dupe")})
                 self.log(slot, f"{names} in {a['name']} ist ein Dupe (Linie schon gefangen) – nächste Begegnung zählt.")
-                verdict("dupe", "Dupe – nicht fangen", "Diese Entwicklungslinie habt ihr schon. Fliehen – die nächste "
+                verdict("dupe", "Dupe – nicht fangen", "Dieser Entwicklungslinie seid ihr schon begegnet. Fliehen – die nächste "
                                                        "Begegnung in diesem Gebiet zählt.")
                 return {}
             a[slot] = self.make_enc(mon, "laufend")
