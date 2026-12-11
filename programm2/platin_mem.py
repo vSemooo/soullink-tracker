@@ -467,6 +467,10 @@ class EventTracker:
                 if b["wild"] and b["enemy"] and {e["pid"] for e in b["enemy"]} <= self.caught_pids:
                     b["wild"] = False       # Rest des gerade beendeten Fangs (Pokédex/Spitzname), kein neuer Kampf
                     b["rest"] = True
+                if b["wild"] and b["enemy"] and (b.get("label"), b["enemy"][0].get("level")) in getattr(r, "TOTEMS", ()):
+                    b["wild"] = False       # Totem-Pokémon einer Prüfung: kein Fang möglich, zählt nicht als Begegnung
+                    b["rest"] = True
+                    self.emit({"kind": "hinweis", "text": "Totem-Pokémon – zählt nicht als Begegnung."})
                 if b["wild"]:
                     st = info.get("status", 0)
                     lvl = b["enemy"][0].get("level") if b["enemy"] else None

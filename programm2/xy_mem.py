@@ -43,6 +43,14 @@ STATICS_ORAS = {(278, 40), (306, 40), (308, 40), (306, 50), (316, 70), (316, 80)
 STATICS_AS = STATICS_ORAS | {(292, 40)}      # Lektrobal im Team-Aqua-Versteck
 STATICS_OR = STATICS_ORAS | {(314, 40)}      # Lektrobal im Team-Magma-Versteck
 
+# Ultra Sonne/Ultra Mond: Kapu, Legendäre (Ultradimension), Ultrabestien und feste Begegnungen (PKHeX-Tabellen).
+# Ausgelassen: Pinsir auf dem Kokowei-Eiland und Krabbox-Beerenhaufen (gleiche Level wie wilde Pokémon dort).
+STATICS_USUM = {(30, 60), (92, 60), (140, 60), (180, 60), (146, 65), (222, 60), (182, 60), (190, 60), (210, 60),
+                (220, 60), (224, 60), (72, 29), (60, 29), (20, 28), (20, 29), (230, 19), (126, 34)}
+# Totem-Pokémon der Prüfungen (technisch wilde Kämpfe, zählen nicht als Begegnung): (Ort, Level)
+TOTEMS_USUM = {(46, 12), (48, 12), (86, 20), (88, 20), (82, 22), (84, 22), (90, 24), (152, 33), (150, 35),
+               (174, 49), (156, 55)}
+
 BATTLE_TYPE_TRAINER = 1 << 0
 BATTLE_HORDE = 1 << 12          # nur hier verwendet: Horde (zählt nach euren Regeln nicht)
 
@@ -82,7 +90,9 @@ class XYReader:
     def __init__(self, read, game="y", map_label=None):
         self.read = read
         self.game = game
-        self.STATICS = {"x": STATICS_XY, "y": STATICS_XY, "as": STATICS_AS, "or": STATICS_OR}.get(game, set())
+        self.STATICS = {"x": STATICS_XY, "y": STATICS_XY, "as": STATICS_AS, "or": STATICS_OR,
+                        "us": STATICS_USUM, "um": STATICS_USUM}.get(game, set())
+        self.TOTEMS = TOTEMS_USUM if game in ("us", "um") else set()
         self.map_label = map_label or []
         self._party_addr = self.PARTY_ADDR
         self._battle = None
@@ -454,10 +464,11 @@ class USUMReader(XYReader):
       Team 33F7FA44 (Aufbau wie X/Y, 2 Pokémon im Abstand 0x1E4 bestätigt) · Kampfblock 3002E258 (Gegner +0x1748)
       Live-KP-Strukturen ab 30000000 · Kampf-Ort 301B187C/301B1880 (Route 1 = 8, Hauholi City = 20; nach dem Kampf
       gelöscht) · Geld 33015210.
-    Noch offen: Box, Beutel, Feld-Ort, Fang-Kopie; Prüfungen werden von Hand eingetragen."""
+      Box 33015AB0.
+    Noch offen: Beutel, Feld-Ort, Fang-Kopie; Prüfungen werden von Hand eingetragen."""
     game = "us"
     PARTY_ADDR = 0x33F7FA44
-    BOX_ADDR = None
+    BOX_ADDR = 0x33015AB0                # Box 1, Platz 1 (Diagnose: Giflor)
     BATTLE_DEFAULT = 0x3002E258
     BATTLE_SCAN = (0x30020000, 0x30040000)
     LIVE_SCAN = (0x30000000, 0x30020000)
