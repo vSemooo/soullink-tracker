@@ -29,6 +29,9 @@ BATTLE_TYPE_LEGENDARY = (1 << 12) | (1 << 13) | (1 << 14) | (1 << 28) | (1 << 29
 OUTCOME = {1: 1, 2: 2, 3: 3, 4: 5, 5: 5, 6: 6, 7: 4, 9: 2, 10: 6}
 BADGE_FLAG0 = 0x867
 NUM_BOXES, BOX_SLOTS = 14, 30
+# Feste Begegnungen ohne Legendären-Kennzeichen (Gebiet = Kartenabschnitt, Level):
+# Kecleon auf Route 119 und 120 (Lv. 30), Lektrobal im Versteck von Team Aqua (Lv. 30)
+STATICS_E = {(34, 30), (35, 30), (197, 30)}
 
 
 class EmeraldReader:
@@ -49,7 +52,7 @@ class EmeraldReader:
         self._otid = None
         self._party_scan = float("-inf")
         self._last_zone = None
-        self.STATICS = set()
+        self.STATICS = STATICS_E
 
     # ---------- Grunddaten ----------
     def _u32(self, addr):
