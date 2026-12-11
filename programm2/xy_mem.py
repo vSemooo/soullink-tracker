@@ -33,6 +33,16 @@ BAG_ITEMS = SAVE_BASE + 0x400     # Beutel-Tasche „Items“ (400 Einträge à 
 BATTLE_LOC = (0x08803BEA, 0x08803DEA)   # Kampf-Ort (Orts-ID, u16) – zwei Kopien in den Kampf-Einstellungen
 BALL_IDS = set(range(1, 17)) | set(range(492, 501)) | {576}
 
+# Statics (Ort-ID, Level) aus den Original-Spielen – der Randomizer ändert die Art, nicht Ort und Level.
+# Quelle: PKHeX-Begegnungstabellen. Mülltonnen (Verlassenes Hotel, Pokémon-Dorf) und Kecleon auf Route 119/120
+# fehlen absichtlich: dort gibt es wilde Pokémon mit gleichem Level.
+STATICS_XY = {(38, 15), (140, 70), (168, 70), (146, 70), (138, 50)}
+STATICS_ORAS = {(278, 40), (306, 40), (308, 40), (306, 50), (316, 70), (316, 80), (334, 50), (338, 50), (312, 50),
+                (348, 50), (344, 50), (336, 50), (342, 50), (176, 40), (196, 45), (302, 20), (304, 50),
+                (348, 45), (348, 40), (296, 45), (340, 50), (320, 30)}
+STATICS_AS = STATICS_ORAS | {(292, 40)}      # Lektrobal im Team-Aqua-Versteck
+STATICS_OR = STATICS_ORAS | {(314, 40)}      # Lektrobal im Team-Magma-Versteck
+
 BATTLE_TYPE_TRAINER = 1 << 0
 BATTLE_HORDE = 1 << 12          # nur hier verwendet: Horde (zählt nach euren Regeln nicht)
 
@@ -71,6 +81,7 @@ class XYReader:
     def __init__(self, read, game="y", map_label=None):
         self.read = read
         self.game = game
+        self.STATICS = {"x": STATICS_XY, "y": STATICS_XY, "as": STATICS_AS, "or": STATICS_OR}.get(game, set())
         self.map_label = map_label or []
         self._party_addr = self.PARTY_ADDR
         self._battle = None

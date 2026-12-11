@@ -470,7 +470,8 @@ class EventTracker:
                 if b["wild"]:
                     st = info.get("status", 0)
                     lvl = b["enemy"][0].get("level") if b["enemy"] else None
-                    static = bool(st & (STATUS_LEGENDARY | STATUS_GIRATINA)) or (b["map"], lvl) in SCRIPTED_STATICS
+                    static = bool(st & (STATUS_LEGENDARY | STATUS_GIRATINA)) or (b["map"], lvl) in SCRIPTED_STATICS or \
+                        (len(b["enemy"]) == 1 and (b.get("label"), lvl) in getattr(r, "STATICS", ()))
                     b["static"] = static
                     b["roamer"] = bool(info["type"] & BATTLE_TYPE_ROAMER)
                     b["roamer_slot"] = None
