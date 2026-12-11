@@ -608,7 +608,7 @@ def part_kampf_ort(where):
         print(f"Gespeichert: {fn7}")
 
 
-GAME_NAMES = {"x": "X", "y": "Y", "or": "Omega Rubin", "as": "Alpha Saphir", "us": "Ultra Sonne", "um": "Ultra Mond"}
+GAME_NAMES = {"e": "Smaragd", "x": "X", "y": "Y", "or": "Omega Rubin", "as": "Alpha Saphir", "us": "Ultra Sonne", "um": "Ultra Mond"}
 SITUATIONS = {"1": ("wild", "wilder Kampf"), "2": ("trainer", "Trainerkampf"), "3": ("draussen", "draußen, kein Kampf"),
               "4": ("box", "draußen, Pokémon in Box 1 Platz 1")}
 
@@ -644,12 +644,24 @@ def part_abzug():
     """Geführter Speicherabzug: fragt Situation, Ort und Geld ab und packt alles in EINE Zip-Datei."""
     import json as _json
     import zipfile
-    rpc = _rpc_game()
+    gba = None
+    try:
+        from mgba_client import MGBAClient
+        gba = MGBAClient(timeout=0.5)
+        code = gba.connect()
+    except Exception:
+        gba = None
+    rpc = gba or _rpc_game()
     if not rpc:
-        print("Azahar antwortet nicht. Läuft Azahar, und ist unter Debug → Weiteres der RPC-Server an?")
+        print("Weder mGBA (mit geladenem soullink_mgba.lua) noch Azahar (RPC-Server an?) antworten.")
         return False
     game, title, procs = None, None, []
+    if gba:
+        game = "e" if code.startswith("BPE") else None
+        print(f"mGBA verbunden – Spielcode {code}")
     try:
+        if gba:
+            raise RuntimeError
         from azahar import AzaharRPC, TITLES
         a = AzaharRPC()
         a.connect()
@@ -659,9 +671,11 @@ def part_abzug():
     except Exception:
         pass
     try:
+        if gba:
+            raise OSError
         gen7 = game in ("us", "um") or any(rpc.read(0x33F00000, 0x10000) or b"")
     except OSError:
-        gen7 = game in ("us", "um")
+        gen7 = game in ("us", "um") and not gba
     print(f"\nSpiel: {GAME_NAMES.get(game, 'unbekannt')}{' · 7. Generation erkannt' if gen7 else ''}"
           f"  (Titel-ID {title or 0:016X})\n")
     print("Was ist gerade auf dem Bildschirm?")
@@ -681,7 +695,11 @@ def part_abzug():
     hp = _ask("KP deines ersten Pokémon (z. B. 18/22, leer = egal): ", "")
     print("\nSichere Speicher … bitte das Spiel nicht weiterspielen, bis „Fertig“ kommt.")
     t0 = time.time()
-    parts = {"speicher_08000000.bin.z": _dump_range(rpc, 0x08000000, 0x09000000, "Bereich 1")}
+    if gba:
+        parts = {"speicher_02000000.bin.z": _dump_range(rpc, 0x02000000, 0x02040000, "EWRAM"),
+                 "speicher_03000000.bin.z": _dump_range(rpc, 0x03000000, 0x03010000, "IWRAM")}
+    else:
+        parts = {"speicher_08000000.bin.z": _dump_range(rpc, 0x08000000, 0x09000000, "Bereich 1")}
     if gen7:
         parts["speicher_30000000.bin.z"] = _dump_range(rpc, 0x30000000, 0x34800000, "Bereich 2 (Gen 7)")
     info = {"spiel": game, "titel_id": f"{title or 0:016X}", "prozesse": procs, "gen7": gen7, "situation": sit_text, "ort": where, "geld": money, "info": extra, "kp": hp,

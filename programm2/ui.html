@@ -273,8 +273,8 @@ function renderNav(){const c=S.counts||{};const cnt={gebiete:S.areas.length||'',
   $('nav').innerHTML=PAGES.map(([k,l,ic])=>`<button class="${page===k?'on':''}" data-page="${k}" title="${l}"><i>${ic}</i><span>${l}</span>${cnt[k]?`<span class="cnt">${cnt[k]}</span>`:''}</button>`).join('')+
     `<div class="foot">${esc(S.solo?'Nuzlocke':'Soul Link')} · ${esc(G.title?'Pokémon '+G.title:'')}<br>Version 2</div>`}
 function renderTop(){
-  const cur=RUNS.current;$('runchip').innerHTML=`<b>${cur&&cur.nr?'Run '+cur.nr:'Run'}</b> · Pokémon ${esc(G.title||'?')} · ${GEN6.includes(G.game)?'3DS':'DS'}`;
-  const emu=GEN6.includes(G.game)?'Azahar':'melonDS';
+  const cur=RUNS.current;$('runchip').innerHTML=`<b>${cur&&cur.nr?'Run '+cur.nr:'Run'}</b> · Pokémon ${esc(G.title||'?')} · ${GEN6.includes(G.game)?'3DS':G.game==='e'?'GBA':'DS'}`;
+  const emu=GEN6.includes(G.game)?'Azahar':G.game==='e'?'mGBA':'melonDS';
   const anyOn=SLOTS().some(k=>online(S.players[k]));
   const pl=SLOTS().map(k=>S.players[k]).filter(Boolean);
   const half=!anyOn&&pl.find(p=>reach(p)&&p.info);
@@ -333,7 +333,7 @@ if(BACK){const bb=document.getElementById('backbtn');bb.hidden=false;bb.onclick=
 const KALOS=[43,44,45,46,47,48,49,50],HOENN=[17,18,19,20,21,22,23,24];
 const BADGE_SET={platin:[25,26,27,28,29,30,31,32],   // Sinnoh
   b2:[34,35,36,37,38,39,41,42],                          // Basis, Toxin, Käfer, Blitz, Beben, Jet, Legenden, Wellen
-  x:KALOS,y:KALOS,or:HOENN,as:HOENN};
+  x:KALOS,y:KALOS,or:HOENN,as:HOENN,e:HOENN};
 function bimg(i,st){const b=BADGE_SET[G.game||'platin'];return b?`<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges/${b[i]}.png" alt="${i+1}. Orden" loading="lazy">`:''}
 function duoBar(){
   // Soul Link: Orden und Level-Cap einmal über beiden Spielern (Cap = der kleinere, halb = nur einer hat ihn)
@@ -559,6 +559,7 @@ let runMsg='';
 
 /* ---------- Regeln ---------- */
 const RULES_SL=['Nur die erste Begegnung pro Gebiet zählt.','Dupes-Klausel: Entwicklungslinien, die einer von euch schon gefangen hat oder denen ihr schon begegnet seid (auch besiegt, geflohen oder verpasst, und die Starter), zählen nicht – dann zählt die nächste Begegnung.','Shiny-Klausel: Shinys verbrauchen kein Gebiet und dürfen jedes Paar ersetzen, das es beim Fang gibt – der Partner behält sein Pokémon, das ersetzte zählt nicht mehr.','Seelenband: Die Pokémon eines Gebiets sind verbunden und immer gemeinsam im Team oder gemeinsam in der Box.','Stirbt eines, ist auch der Partner tot. Fehlt einem die Begegnung (Flucht, besiegt), ist das Paar gesperrt.','Statics, Legendäre, Umherstreifer und Eier zählen als eigenes Gebiet. Geschenke zählen als Seelenband-Paar.','Doppelkämpfe mit einem Begleiter (z. B. Silvana im Ewigwald) zählen nicht – erst die nächste Begegnung allein.','Level-Cap: Nur ein Pokémon im Team darf das Level des nächsten Arenaleiters haben, alle anderen müssen mindestens zwei Level darunter bleiben. Das gilt vor dem Kampf – Level-Ups während des Kampfs sind erlaubt.','Die Challenge beginnt nach dem ersten Rivalenkampf (spätestens mit der ersten wilden Begegnung). In X/Y zählen Begegnungen erst nach dem Fang-Tutorial.','Ein Pokémon mit 0 KP gilt als tot.','Verliert einer einen Kampf (alle besiegt), ist der Run vorbei.'];
+const RULES_E=['Smaragd ist noch im Test: In mGBA muss das Skript soullink_mgba.lua geladen sein (Werkzeuge → Skripting → Datei → Skript laden).','Heikos Fang-Vorführung zählt nicht.'];
 const RULES_ORAS=['Horden zählen nicht als Begegnung.','Omega Rubin / Alpha Saphir ist noch im Test: Das Gebiet erkennt der Tracker im wilden Kampf. Nur falls nicht, rechts von Hand wählen.'];
 const RULES_XY=['Horden zählen nicht als Begegnung.','Freundessafari: die erste Begegnung zählt.','Das Gebiet erkennt der Tracker bei X/Y automatisch. Nur falls nicht, rechts von Hand wählen.'];
 const RULES_SOLO=['Nur die erste Begegnung pro Gebiet zählt.','Dupes-Klausel: Entwicklungslinien, die du schon gefangen hast oder denen du schon begegnet bist, zählen nicht.','Shiny-Klausel: Shinys verbrauchen kein Gebiet und dürfen jedes bestehende Pokémon ersetzen.','Besiegte Pokémon sind tot.','Statics, Legendäre, Umherstreifer und Eier zählen als eigenes Gebiet.','Level-Cap: Nur ein Pokémon im Team darf das Level des nächsten Arenaleiters haben, alle anderen müssen mindestens zwei Level darunter bleiben. Das gilt vor dem Kampf – Level-Ups während des Kampfs sind erlaubt.','Die Challenge beginnt nach dem ersten Rivalenkampf (spätestens mit der ersten wilden Begegnung). In X/Y zählen Begegnungen erst nach dem Fang-Tutorial.','Verlierst du einen Kampf (alle besiegt), ist der Run vorbei.'];
@@ -568,7 +569,7 @@ function render(){if(!S)return;buildColors();renderTop();renderNav();
   const ae=document.activeElement;const busySel=ae&&$('main').contains(ae)&&ae.tagName==='SELECT';
   if(!busySel)({team:renderTeam,gebiete:renderGebiete,box:renderBox,friedhof:renderFriedhof,details:renderDetails,typen:renderTypen,run:renderRun}[page]||renderTeam)();
   renderAside();
-  $('ruleslist').innerHTML=(S.solo?RULES_SOLO:RULES_SL).concat(['x','y'].includes(G.game)?RULES_XY:['or','as'].includes(G.game)?RULES_ORAS:[]).map(r=>`<li>${esc(r)}</li>`).join('');
+  $('ruleslist').innerHTML=(S.solo?RULES_SOLO:RULES_SL).concat(['x','y'].includes(G.game)?RULES_XY:['or','as'].includes(G.game)?RULES_ORAS:G.game==='e'?RULES_E:[]).map(r=>`<li>${esc(r)}</li>`).join('');
   $('newruntxt').textContent=RUNS.current?`Run ${RUNS.current.nr||''} wird archiviert und kann unter „Run“ jederzeit zurückgeholt werden. Der neue Run bekommt die nächste Nummer.`:''}
 let busy=false;
 async function load(){if(busy)return;busy=true;

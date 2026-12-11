@@ -29,6 +29,7 @@ h1{font-size:22px}.lead{color:var(--mute);font-size:13px;margin-bottom:8px}
 .ico{width:44px;height:34px;border-radius:6px;background:#2a3147;position:relative;flex:none}
 .ico.ds:before,.ico.ds:after{content:"";position:absolute;left:8px;right:8px;height:11px;background:#5b6584;border-radius:2px}
 .ico.ds:before{top:4px}.ico.ds:after{bottom:4px}
+.ico.gba{width:50px;height:28px;border-radius:12px}.ico.gba:before{content:"";position:absolute;left:15px;right:15px;top:6px;bottom:6px;background:#7a86aa;border-radius:2px}
 .ico.n3:before{content:"";position:absolute;left:5px;right:5px;top:4px;height:12px;background:#7a86aa;border-radius:2px}
 .ico.n3:after{content:"";position:absolute;left:10px;right:10px;bottom:4px;height:10px;background:#5b6584;border-radius:2px}
 .rom{width:36px;height:36px;border-radius:8px;display:grid;place-items:center;font-weight:800;flex:none;font-size:13px}
@@ -59,7 +60,7 @@ pre{white-space:pre-wrap;font-size:11px;color:var(--mute);max-height:180px;overf
 
  <div id="form">
   <div class="step" id="h1">1 · Konsole<span class="done">✓</span></div>
-  <div class="grid c2" id="consoles"></div>
+  <div class="grid c3" id="consoles"></div>
   <div class="stage closed" id="st2"><div>
   <div class="step" id="h2">2 · Spiel<span class="done">✓</span></div>
   <div class="grid c2" id="games"></div>
@@ -106,8 +107,8 @@ pre{white-space:pre-wrap;font-size:11px;color:var(--mute);max-height:180px;overf
 {
 const $=id=>document.getElementById(id);
 const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const CONSOLES=[['ds','Nintendo DS','melonDS','ico ds'],['3ds','Nintendo 3DS','Azahar','ico n3']];
-const GAMES={ds:[['platin','Pokémon Platin','Sinnoh','#6a6f86','Pt'],['b2','Pokémon Schwarz 2','Einall','#2b2f3a','S2']],
+const CONSOLES=[['gba','Game Boy Advance','mGBA','ico gba'],['ds','Nintendo DS','melonDS','ico ds'],['3ds','Nintendo 3DS','Azahar','ico n3']];
+const GAMES={gba:[['e','Pokémon Smaragd','Hoenn · noch im Test','#2e8b57','Sm']],ds:[['platin','Pokémon Platin','Sinnoh','#6a6f86','Pt'],['b2','Pokémon Schwarz 2','Einall','#2b2f3a','S2']],
              '3ds':[['x','Pokémon X','Kalos','#2d5bd7','X'],['y','Pokémon Y','Kalos','#c8243b','Y'],
                     ['or','Pokémon Omega Rubin','Hoenn','#b3262e','OR'],['as','Pokémon Alpha Saphir','Hoenn','#1f4fa8','AS'],
                     ['us','Pokémon Ultra Sonne','Alola · noch im Test','#e0782a','US'],['um','Pokémon Ultra Mond','Alola · noch im Test','#5a3fb0','UM']]};
@@ -130,7 +131,7 @@ function setGame(g){game=g;renderGames();loadRun()}
 function setMode(m){mode=m;pressed('[data-mode]','mode',m);$('hostbox').hidden=m!=='join';$('codebox').hidden=m==='solo';$('ipbox').hidden=m!=='host';
   $('start').textContent=m==='join'?'Verbinden':'Run starten';loadRun()}
 function showErr(t){$('err').hidden=!t;$('err').textContent=t||''}
-const CON_OF={platin:'ds',b2:'ds',x:'3ds',y:'3ds',or:'3ds',as:'3ds',us:'3ds',um:'3ds'};
+const CON_OF={e:'gba',platin:'ds',b2:'ds',x:'3ds',y:'3ds',or:'3ds',as:'3ds',us:'3ds',um:'3ds'};
 function fmt(t){if(!t)return '–';const d=new Date(t*1000);return d.toLocaleDateString('de-DE')+' '+d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})}
 function runLine(r){return `${r.solo?'Nuzlocke':'Soul Link'} · ${esc(r.players.join(' & ')||'noch keine Spieler')} · ${r.paare} ${r.solo?'gefangen':'Paare'} · ${r.tote} Tote${r.gameover?' · Game Over':''}`}
 let S=null,runAsk=false;
@@ -150,7 +151,7 @@ async function poll(){
   if(!built){built=true;const c=s.settings||{};$('name').value=c.name||'';$('code').value=c.code||'';$('host').value=c.host||'';$('auto').checked=!!c.autostart;
     romName=c.rom_name||'';setRom(romName);
     if(c.mode)setMode(c.mode);
-    const det=EM['3ds']&&EM['3ds'].running?'3ds':EM.ds&&EM.ds.running?'ds':null;
+    const det=EM['3ds']&&EM['3ds'].running?'3ds':EM.ds&&EM.ds.running?'ds':EM.gba&&EM.gba.running?'gba':null;
     con=CON_OF[c.game]||det||'ds';game=c.game&&CON_OF[c.game]===con?c.game:(EM[con]||{}).game||null}
   if(document.activeElement&&document.activeElement.closest&&!document.activeElement.closest('#consoles,#games')){renderConsoles();renderGames()}else if(!document.activeElement||document.activeElement===document.body){renderConsoles();renderGames()}
   $('ips').innerHTML=(s.ips.length?s.ips:['(keine – Hamachi/Radmin an?)']).map(ip=>`<code>${esc(ip)}</code>`).join('');

@@ -53,7 +53,7 @@ def detect_emus():
     """Welche Emulatoren laufen gerade (für das Startfenster)? Höchstens alle 2 s neu prüfen."""
     if time.time() - _EMU_CACHE["t"] < 2:
         return _EMU_CACHE["v"]
-    out = {"ds": {"running": False}, "3ds": {"running": False}}
+    out = {"ds": {"running": False}, "3ds": {"running": False}, "gba": {"running": False}}
     try:
         import memreader
         out["ds"]["running"] = bool(memreader.find_emulator_pids(None))
@@ -64,6 +64,14 @@ def detect_emus():
         rpc = AzaharRPC(timeout=0.25)
         rpc.connect()
         out["3ds"] = {"running": True, "game": TITLES.get(rpc.title)}
+    except Exception:
+        pass
+    try:
+        from mgba_client import MGBAClient
+        cli = MGBAClient(timeout=0.25)
+        code = cli.connect()
+        cli.close()
+        out["gba"] = {"running": True, "game": "e" if code.startswith("BPE") else None}
     except Exception:
         pass
     _EMU_CACHE.update(t=time.time(), v=out)

@@ -56,9 +56,12 @@ GAMEDATA_AS = dict(GAMEDATA_OR, game="as", title="Alpha Saphir")
 GAMEDATA_US = json.load(open(os.path.join(HERE, "gamedata_usum_de.json"), encoding="utf-8"))
 GAMEDATA_US.update(game="us", title="Ultra Sonne", starter_places=[8])
 GAMEDATA_UM = dict(GAMEDATA_US, game="um", title="Ultra Mond")
+GAMEDATA_E = json.load(open(os.path.join(HERE, "gamedata_emerald_de.json"), encoding="utf-8"))
+GAMEDATA_E.update(game="e", title="Smaragd", starter_places=[16])
 GAMEDATAS = {"platin": GAMEDATA, "b2": GAMEDATA_B2, "x": GAMEDATA_X, "y": GAMEDATA_Y, "or": GAMEDATA_OR, "as": GAMEDATA_AS,
-             "us": GAMEDATA_US, "um": GAMEDATA_UM}
-CONSOLE_OF_GAME = {"platin": "ds", "b2": "ds", "x": "3ds", "y": "3ds", "or": "3ds", "as": "3ds", "us": "3ds", "um": "3ds"}
+             "us": GAMEDATA_US, "um": GAMEDATA_UM, "e": GAMEDATA_E}
+CONSOLE_OF_GAME = {"platin": "ds", "b2": "ds", "x": "3ds", "y": "3ds", "or": "3ds", "as": "3ds", "us": "3ds", "um": "3ds",
+                   "e": "gba"}
 GEN6 = ("x", "y", "or", "as", "us", "um")      # 3DS-Spiele (Gen 6 und 7, gleiches Pokémon-Format)
 GAME_OF_CODE = {"CPU": "platin", "IRE": "b2", "IRD": "b2"}
 CHARS = {int(k, 16): v for k, v in GAMEDATA["chars"].items()}
@@ -139,7 +142,12 @@ class GameWatcher(threading.Thread):
     def enrich(self, ev):
         def mon(m):
             m = dict(m)
-            m["nick"] = decode_nick(m.pop("nick_raw", ""), self.game)
+            raw = m.pop("nick_raw", "")
+            if self.game == "e":              # Gen 3: eigener Zeichensatz
+                import pkm3
+                m["nick"] = pkm3.text(bytes.fromhex(raw) if isinstance(raw, str) else raw)
+            else:
+                m["nick"] = decode_nick(raw, self.game)
             sp = m.get("species", 0)
             m["types"] = self.types[sp] if sp < len(self.types) else None
             return m
@@ -210,6 +218,8 @@ class GameWatcher(threading.Thread):
     def run(self):
         if CONSOLE_OF_GAME.get(self.only_game) == "3ds":
             return self._loop(self._connect_3ds)
+        if CONSOLE_OF_GAME.get(self.only_game) == "gba":
+            return self._loop(self._connect_gba)
         return self._loop(self._connect_ds)
 
     def _connect_ds(self):
@@ -228,6 +238,31 @@ class GameWatcher(threading.Thread):
                        f"gefunden – Spielstand geladen? Richtiges Spiel gewählt?") if self.only_game else \
             "melonDS läuft, aber Pokémon Platin oder Schwarz 2 (DE) noch nicht im Spiel gefunden"
         return None
+
+    def _connect_gba(self):
+        from mgba_client import MGBAClient
+        from gba_mem import EmeraldReader
+        cli = MGBAClient()
+        try:
+            code = cli.connect()
+        except OSError:
+            self.status = ("mGBA antwortet nicht – läuft mGBA, und ist das Skript soullink_mgba.lua geladen? "
+                           "(Werkzeuge → Skripting → Datei → Skript laden)")
+            return None
+        if not code.startswith("BPE"):
+            self.status = f"mGBA läuft, aber nicht mit Pokémon Smaragd (Spielcode {code})"
+            cli.close()
+            return None
+        reader = EmeraldReader(cli.read, "e")
+        try:
+            if not reader.party():
+                self.status = "mGBA verbunden – noch kein Pokémon im Team (Spielstand laden / Starter holen)"
+                cli.close()
+                return None
+        except OSError:
+            self.status = "mGBA verbunden – Spiel startet noch …"
+            return None
+        return "e", reader, cli.still_same
 
     def _connect_3ds(self):
         from azahar import AzaharRPC, TITLES
