@@ -261,7 +261,7 @@ class XYReader:
         if self.BATTLE_DEFAULT and self._battle_ok(self.BATTLE_DEFAULT):
             self._battle = self.BATTLE_DEFAULT
             return True
-        if now - self._battle_scan > 15.0:         # teure Suche (2 MB) nur selten – der Kampf liegt fast immer an self.BATTLE_DEFAULT
+        if self.BATTLE_SCAN and now - self._battle_scan > 15.0:         # teure Suche (2 MB) nur selten – der Kampf liegt fast immer an self.BATTLE_DEFAULT
             self._battle_scan = now
             self._battle = self._scan_battle()
             if self._battle:
@@ -445,3 +445,41 @@ class ORASReader(XYReader):
 
     def _valid_locs(self):
         return set(range(170, 356, 2))      # Hoenn-Orte (Gen-6-Ortsliste 170–354)
+
+
+class USUMReader(XYReader):
+    """Ultra Sonne / Ultra Mond (Gen 7). Pokémon-Format wie Gen 6 (PK7 = PK6-Aufbau), Speicher liegt aber im
+    Gen-7-Bereich ab 0x30000000. NOCH NICHT per Diagnose bestätigt: Team-Adresse ist eine Annahme
+    (Team im normalen 260-Byte-Format), Kampf/Box/Orte/Prüfungen fehlen bis zur Diagnose."""
+    game = "us"
+    PARTY_ADDR = 0x33F7FA44              # Annahme, wird per Diagnose geprüft
+    SLOT7 = 0x104
+    BOX_ADDR = None
+    BATTLE_DEFAULT = None
+    BATTLE_SCAN = None
+    ZONE_PTRS = ()
+    ZONE_FALLBACK = None
+    BADGE_ADDR = None
+    BAG_ITEMS = None
+    BATTLE_LOC = None
+
+    def __init__(self, read, game="us", map_label=None):
+        super().__init__(read, game, map_label)
+
+    def _read_party_at(self, addr):
+        raw = self.read(addr, 6 * self.SLOT7)
+        mons = []
+        for i in range(6):
+            m = pkm6.decode(raw[i * self.SLOT7:(i + 1) * self.SLOT7], party=True)
+            if not m or not (1 <= m.get("level", 0) <= 100 and 0 < m.get("maxhp", 0) < 1000):
+                continue
+            if mons and m["otid"] != mons[0]["otid"]:
+                continue
+            mons.append(m)
+        return mons or None
+
+    def _find_party(self):
+        return None                      # 72 MB durchsuchen wäre zu langsam – Adresse kommt aus der Diagnose
+
+    def _valid_locs(self):
+        return set(range(6, 234, 2))

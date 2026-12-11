@@ -53,9 +53,13 @@ ORAS_CAPS = {"gyms": [14, 16, 21, 28, 30, 35, 45, 46], "e4": [52, 53, 54, 55], "
 GAMEDATA_OR = dict(GAMEDATA_XY, game="or", title="Omega Rubin", starter_places=[204], caps=ORAS_CAPS,
                    enc_locations=ORAS_ENC, map_label=[])
 GAMEDATA_AS = dict(GAMEDATA_OR, game="as", title="Alpha Saphir")
-GAMEDATAS = {"platin": GAMEDATA, "b2": GAMEDATA_B2, "x": GAMEDATA_X, "y": GAMEDATA_Y, "or": GAMEDATA_OR, "as": GAMEDATA_AS}
-CONSOLE_OF_GAME = {"platin": "ds", "b2": "ds", "x": "3ds", "y": "3ds", "or": "3ds", "as": "3ds"}
-GEN6 = ("x", "y", "or", "as")
+GAMEDATA_US = json.load(open(os.path.join(HERE, "gamedata_usum_de.json"), encoding="utf-8"))
+GAMEDATA_US.update(game="us", title="Ultra Sonne", starter_places=[8])
+GAMEDATA_UM = dict(GAMEDATA_US, game="um", title="Ultra Mond")
+GAMEDATAS = {"platin": GAMEDATA, "b2": GAMEDATA_B2, "x": GAMEDATA_X, "y": GAMEDATA_Y, "or": GAMEDATA_OR, "as": GAMEDATA_AS,
+             "us": GAMEDATA_US, "um": GAMEDATA_UM}
+CONSOLE_OF_GAME = {"platin": "ds", "b2": "ds", "x": "3ds", "y": "3ds", "or": "3ds", "as": "3ds", "us": "3ds", "um": "3ds"}
+GEN6 = ("x", "y", "or", "as", "us", "um")      # 3DS-Spiele (Gen 6 und 7, gleiches Pokémon-Format)
 GAME_OF_CODE = {"CPU": "platin", "IRE": "b2", "IRD": "b2"}
 CHARS = {int(k, 16): v for k, v in GAMEDATA["chars"].items()}
 DEFAULT_PORT = 8765
@@ -227,7 +231,7 @@ class GameWatcher(threading.Thread):
 
     def _connect_3ds(self):
         from azahar import AzaharRPC, TITLES
-        from xy_mem import XYReader, ORASReader
+        from xy_mem import XYReader, ORASReader, USUMReader
         rpc = AzaharRPC()
         try:
             rpc.connect()
@@ -237,9 +241,9 @@ class GameWatcher(threading.Thread):
             return None
         game = TITLES.get(rpc.title, self.only_game)
         if rpc.title and rpc.title not in TITLES:
-            self.status = "Azahar läuft, aber nicht mit Pokémon X, Y, Omega Rubin oder Alpha Saphir"
+            self.status = "Azahar läuft, aber nicht mit einem unterstützten Pokémon-Spiel"
             return None
-        cls = ORASReader if game in ("or", "as") else XYReader
+        cls = ORASReader if game in ("or", "as") else USUMReader if game in ("us", "um") else XYReader
         reader = cls(rpc.read, game, GAMEDATAS.get(game, GAMEDATA_Y).get("map_label"))
         try:
             if not reader.party():

@@ -1,4 +1,4 @@
-"""Gen-6-PKM-Decoder (X/Y, Omega Rubin/Alpha Saphir).
+"""Gen-6/7-PKM-Decoder (X/Y, Omega Rubin/Alpha Saphir, Sonne/Mond, Ultra Sonne/Ultra Mond – gleiches Format).
 
 Aufbau (232 Bytes gespeichert, 260 im Team):
   0x00 Verschlüsselungskonstante (EC), 0x06 Prüfsumme, ab 0x08 vier Blöcke à 56 Bytes,
@@ -10,7 +10,7 @@ import struct
 ORDERS = ["ABCD", "ABDC", "ACBD", "ACDB", "ADBC", "ADCB", "BACD", "BADC", "BCAD", "BCDA", "BDAC", "BDCA",
           "CABD", "CADB", "CBAD", "CBDA", "CDAB", "CDBA", "DABC", "DACB", "DBAC", "DBCA", "DCAB", "DCBA"]
 STORED, PARTY, BLOCK = 0xE8, 0x104, 56
-MAX_SPECIES = 721
+MAX_SPECIES = 807
 
 
 def _crypt(data, seed):

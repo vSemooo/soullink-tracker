@@ -585,6 +585,27 @@ def part_kampf_ort(where):
         f.write(zlib.compress(bytes(mem), 6))
     log(f"  gespeichert: {fn} ({os.path.getsize(fn) // 1024} KB)")
     print(f"\nGespeichert: {fn}")
+    # Sonne/Mond, Ultra Sonne/Ultra Mond (Gen 7) liegen in einem anderen Speicherbereich: auch den sichern
+    lo, hi = 0x30000000, 0x34800000
+    try:
+        probe = rpc.read(0x33F00000, 0x10000)
+    except OSError:
+        probe = None
+    if probe and any(probe):
+        log("  Gen-7-Speicher gefunden – sichere zusätzlich 0x30000000–0x34800000 (dauert etwas) …")
+        print("Gen-7-Spiel erkannt – sichere noch einen zweiten Bereich, das dauert etwas …", flush=True)
+        comp = zlib.compressobj(6)
+        fn7 = fn.replace(".bin.z", "_gen7.bin.z")
+        with open(fn7, "wb") as f:
+            for base in range(lo, hi, 0x10000):
+                try:
+                    buf = rpc.read(base, 0x10000)
+                except OSError:
+                    buf = None
+                f.write(comp.compress(buf if buf and len(buf) == 0x10000 else bytes(0x10000)))
+            f.write(comp.flush())
+        log(f"  gespeichert: {fn7} ({os.path.getsize(fn7) // 1024} KB)")
+        print(f"Gespeichert: {fn7}")
 
 
 def main():

@@ -804,7 +804,7 @@ class Run:
                 n += 1
                 continue
             if m.get("enc_type") in self.ENC_GIFT or label is None or \
-                    (self.g.get("game") in ("x", "y", "or", "as") and not self.is_enc_loc(label)):
+                    (self.g.get("game") in ("x", "y", "or", "as", "us", "um") and not self.is_enc_loc(label)):
                 # Geschenk: eigenes Gebiet „Geschenk (Ort)“, ohne Nachfrage
                 b = self.area(GIFT_BASE + (label or 0))
                 e = self.make_enc(m, "gefangen", gift=True, imported=True)
@@ -994,10 +994,10 @@ class Run:
                 ar[slot] = self.make_enc(mon, res, manual=True, linked=bool(real))
             self.log(slot, f"Manuell eingetragen: {ar[slot]['name']} in {ar['name']}.")
         elif t == "badges" and (slot in self.s["players"] or slot == "all"):
-            n = max(0, min(8, int(act.get("n", 0))))
+            n = max(0, min(len((self.g.get("caps") or {}).get("gyms") or [0] * 8), int(act.get("n", 0))))
             for k in (list(self.s["players"]) if slot == "all" else [slot]):
                 self.s["players"][k]["badges"] = n
-            self.log(None if slot == "all" else slot, f"{n} Orden eingetragen.")
+            self.log(None if slot == "all" else slot, f"{n} {'Prüfungen' if self.g.get('game') in ('us', 'um') else 'Orden'} eingetragen.")
         elif t == "here" and slot in self.s["players"]:
             lab = act.get("label")
             pl = self.s["players"][slot]
@@ -1124,16 +1124,17 @@ def view(run):
     for slot, p in s["players"].items():
         caps = p.get("caps") or run.g.get("caps")
         b = p.get("badges")
-        if b is None and run.g.get("game") in ("x", "y", "or", "as"):
+        if b is None and run.g.get("game") in ("x", "y", "or", "as", "us", "um"):
             b = 0              # X/Y: Orden werden von Hand eingetragen, bis dahin 0
         if not caps or b is None:
             continue
         gyms = caps["gyms"]
         if b < len(gyms):
-            cap, nxt = gyms[b], f"{b + 1}. Arena"
+            cap, nxt = gyms[b], (f"{b + 1}. Prüfung" if run.g.get("game") in ("us", "um") else f"{b + 1}. Arena")
         else:
             cap, nxt = max(caps["e4"] + [0]), f"Top Vier (Champ Lv. {caps['champ']})"
-        caps_view[slot] = {"badges": b, "cap": cap, "rest": cap - 2, "next": nxt, "auto": bool(p.get("badges_auto"))}
+        caps_view[slot] = {"badges": b, "cap": cap, "rest": cap - 2, "next": nxt, "auto": bool(p.get("badges_auto")),
+                           "n": len(gyms)}
         in_fight = (p.get("fight") and time.time() - p["fight"] < 1800) or \
             time.time() - (p.get("fight_end") or 0) < 20      # Level-Ups im Kampf (z. B. Arena) sind erlaubt
         if st.get("level_cap", True) and not in_fight:
