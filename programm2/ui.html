@@ -565,9 +565,19 @@ function renderRun(){const R=RUNS;
    const OV=[['links','PKMN DATA – Seelenband-Paare (2 Spalten)','190 × 560'],['tode','Todeszähler (du)','130 × 70'],['tode&slot=partner&align=right','Todeszähler (Partner)','130 × 70'],['orden','Orden-Leiste (mit &mode=rest nur die fehlenden)','680 × 90'],['info','CAP / RUN / BEST','270 × 250'],['team','Team mit Seelenband-Partnern','980 × 170 (waagerecht) · mit &layout=vertical: 290 × 820'],['enc','Begegnung: darf ich fangen?','520 × 110'],['stats','Orden, Level-Cap, Links, Tode','560 × 90'],['grave','Friedhof','600 × 200'],['events','Einblendungen (Tod, Shiny, Fang, Orden)','560 × 320']];
    h+=`<h2 class="sec"><span>Stream-Overlay (OBS)</span></h2><div class="card"><div class="sub" style="margin-bottom:10px">In OBS je Baustein eine <b>Browserquelle</b> anlegen, Adresse einfügen und die Größe eintragen. Der Hintergrund ist durchsichtig, alles aktualisiert sich live. Mit <code>&box=0</code> ohne dunklen Kasten.</div>
    ${OV.map(([p,t,sz])=>{const url=`${location.origin}/overlay?part=${p}&me=${nm}`;return `<div class="runline"><span><b>${t}</b> <span class="sub">· ${sz}</span><br><code class="sub" style="user-select:all">${esc(url)}</code></span><button class="btn" data-copy="${esc(url)}">Kopieren</button></div>`}).join('')}</div>`}
+  if(R.manage){const partner=S.solo?null:SLOTS().filter(k=>k!=='p1').map(k=>(S.players[k]||{}).name).filter(Boolean)[0];
+   h+=`<h2 class="sec"><span>Speicherabzug für Fehlersuche</span></h2><div class="card form"><span class="sub">Hält fest, was gerade im Spiel-Speicher steht – damit lassen sich Erkennungsfehler finden. Die Zip landet bei dir in <code>daten\\diagnose\\abzuege</code>${partner?`, auch die von ${esc(partner)} (sein Tracker schickt sie dir)`:''}. Das Spiel hakt dabei kurz.</span>
+   <input type="text" id="dumpnote" placeholder="Was ist gerade los? z. B. draußen, Genesect fehlt im Team" value="${esc(DUMPNOTE)}" autocomplete="off">
+   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-dump="me">${partner?'Bei mir':'Abzug machen'}</button>${partner?`<button class="btn" data-dump="partner">Bei ${esc(partner)}</button><button class="btn" data-dump="both">Bei beiden</button>`:''}</div>
+   ${dumpMsg?`<span class="sub">${esc(dumpMsg)}</span>`:''}</div>`}
   if(runMsg)h+=`<div class="al bad" style="margin-top:12px"><span>${esc(runMsg)}</span></div>`;
   $('main').innerHTML=h}
-let runMsg='';
+let runMsg='',DUMPNOTE='',dumpMsg='';
+document.addEventListener('input',e=>{if(e.target.id==='dumpnote')DUMPNOTE=e.target.value});
+async function dumpReq(who){dumpMsg='Wird angefordert …';render();
+  try{const j=await (await fetch('/api/dump',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:store.get('sl_code',''),who,note:DUMPNOTE})})).json();
+    dumpMsg=j.error?j.error:'Angefordert ('+j.msg+'). Wenn er fertig ist, steht es im Verlauf.'}catch(e){dumpMsg='Tracker nicht erreichbar.'}
+  DUMPNOTE='';render()}
 
 /* ---------- Regeln ---------- */
 const RULES_SL=['Nur die erste Begegnung pro Gebiet zählt.','Dupes-Klausel: Entwicklungslinien, die einer von euch schon gefangen hat oder denen ihr schon begegnet seid (auch besiegt, geflohen oder verpasst, und die Starter), zählen nicht – dann zählt die nächste Begegnung.','Shiny-Klausel: Shinys verbrauchen kein Gebiet und dürfen jedes Paar ersetzen, das es beim Fang gibt – der Partner behält sein Pokémon, das ersetzte zählt nicht mehr.','Seelenband: Die Pokémon eines Gebiets sind verbunden und immer gemeinsam im Team oder gemeinsam in der Box.','Stirbt eines, ist auch der Partner tot. Fehlt einem die Begegnung (Flucht, besiegt), ist das Paar gesperrt.','Statics, Legendäre, Umherstreifer und Eier zählen als eigenes Gebiet. Geschenke zählen als Seelenband-Paar.','Doppelkämpfe mit einem Begleiter (z. B. Silvana im Ewigwald) zählen nicht – erst die nächste Begegnung allein.','Level-Cap: Nur ein Pokémon im Team darf das Level des nächsten Arenaleiters haben, alle anderen müssen mindestens zwei Level darunter bleiben. Das gilt vor dem Kampf – Level-Ups während des Kampfs sind erlaubt.','Die Challenge beginnt nach dem ersten Rivalenkampf (spätestens mit der ersten wilden Begegnung). In X/Y zählen Begegnungen erst nach dem Fang-Tutorial.','Ein Pokémon mit 0 KP gilt als tot.','Verliert einer einen Kampf (alle besiegt), ist der Run vorbei.'];
@@ -580,7 +590,7 @@ const RULES_SOLO=['Nur die erste Begegnung pro Gebiet zählt.','Dupes-Klausel: E
 
 /* ---------- Gesamt ---------- */
 function render(){if(!S)return;buildColors();renderTop();renderNav();
-  const ae=document.activeElement;const busySel=ae&&$('main').contains(ae)&&ae.tagName==='SELECT';
+  const ae=document.activeElement;const busySel=ae&&$('main').contains(ae)&&(ae.tagName==='SELECT'||ae.id==='dumpnote');
   if(!busySel)({team:renderTeam,gebiete:renderGebiete,box:renderBox,friedhof:renderFriedhof,details:renderDetails,typen:renderTypen,run:renderRun}[page]||renderTeam)();
   renderAside();
   $('ruleslist').innerHTML=(S.solo?RULES_SOLO:RULES_SL).concat(['x','y'].includes(G.game)?RULES_XY:['or','as'].includes(G.game)?RULES_ORAS:G.game==='e'?RULES_E:['fr','lg'].includes(G.game)?RULES_FRLG:['hg','ss'].includes(G.game)?RULES_HGSS:[]).map(r=>`<li>${esc(r)}</li>`).join('');
@@ -612,6 +622,7 @@ document.addEventListener('click',ev=>{
   else if(ds.open){openRow=openRow===ds.open?null:ds.open;render()}
   else if(ds.reroll){const [a,k]=ds.reroll.split('|');post({type:'reroll',area:a,slot:k})}
   else if(ds.promote){const [a,i]=ds.promote.split('|');post({type:'promote',area:a,index:+i})}
+  else if(ds.dump)dumpReq(ds.dump);
   else if(ds.copy){try{navigator.clipboard.writeText(ds.copy);t.textContent='Kopiert ✓'}catch(e){}}
   else if(ds.startch)post({type:'start_challenge',slot:ds.startch});
   else if(ds.tutdone)post({type:'tut_done',slot:ds.tutdone});

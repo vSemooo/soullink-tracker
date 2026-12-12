@@ -329,6 +329,13 @@ class GameWatcher(threading.Thread):
                 fails = 0
                 while not self.stop_ev.is_set():
                   try:
+                    req = getattr(self, "dump_req", None)
+                    if req:
+                        self.dump_req = None
+                        try:
+                            req["done"](make_dump(reader, self.game, req.get("note", ""), req.get("who", "")))
+                        except Exception as e:
+                            req["done"](None, str(e))
                     if not reader.in_battle():
                         party = reader.party()
                         if party:
@@ -385,6 +392,60 @@ class GameWatcher(threading.Thread):
                 time.sleep(3)
 
 
+def dump_ranges(game):
+    con = CONSOLE_OF_GAME.get(game)
+    if con == "ds":
+        return [(0x02000000, 0x02400000)]
+    if con == "gba":
+        return [(0x02000000, 0x02040000), (0x03000000, 0x03008000)]
+    r = [(0x08000000, 0x09000000)]
+    if game in ("us", "um"):
+        r.append((0x30000000, 0x34800000))
+    return r
+
+
+def make_dump(reader, game, note="", who=""):
+    """Speicherabzug wie die Diagnose: eine Zip (Name, Bytes) mit gepacktem Speicher + info.json."""
+    import io
+    import zipfile
+    import zlib
+    parts = {}
+    for lo, hi in dump_ranges(game):
+        comp, out = zlib.compressobj(6), []
+        for base in range(lo, hi, 0x10000):
+            try:
+                buf = reader.read(base, 0x10000)
+            except OSError:
+                buf = None
+            out.append(comp.compress(buf if buf and len(buf) == 0x10000 else bytes(0x10000)))
+        out.append(comp.flush())
+        parts[f"speicher_{lo:08X}.bin.z"] = b"".join(out)
+    info = {"spiel": game, "situation": note, "ort": "", "info": note, "von": who, "quelle": "Tracker-Knopf",
+            "zeit": time.strftime("%Y-%m-%d %H:%M:%S")}
+    try:
+        info["team"] = [[m["species"], m.get("level")] for m in (reader.party() or [])]
+        info["im_kampf"] = bool(reader.in_battle())
+    except Exception:
+        pass
+    bio = io.BytesIO()
+    with zipfile.ZipFile(bio, "w", zipfile.ZIP_STORED) as z:
+        for n, d in parts.items():
+            z.writestr(n, d)
+        z.writestr("info.json", json.dumps(info, ensure_ascii=False, indent=1))
+    title = GAMEDATAS.get(game, {}).get("title", game or "Spiel").replace(" ", "")
+    safe = "".join(ch for ch in (who or "") if ch.isalnum())
+    return f"{title}_{safe or 'Spieler'}_{time.strftime('%H%M%S')}.zip", bio.getvalue()
+
+
+def save_dump(name, data):
+    d = os.path.join(DATA_DIR, "diagnose", "abzuege")
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, os.path.basename(name))
+    with open(path, "wb") as f:
+        f.write(data)
+    return path
+
+
 # ======================================================================= Host-Seite
 class RunStore:
     def __init__(self, path, solo=False, game=None, host=None):
@@ -439,9 +500,38 @@ class RunStore:
             r = self.run.apply(name, ev)
             if isinstance(r, dict):
                 r = dict(r, game=self.run.s.get("game"))
+                req = self.dump_pending.pop(name.lower(), None) if getattr(self, "dump_pending", None) else None
+                if req:
+                    r["dump"] = req
             if ev.get("kind") != "status":
                 self.save()
             return r
+
+    def note(self, text):
+        with self.lock:
+            self.run.log(None, text)
+            self.save()
+
+    def request_dumps(self, who, note):
+        """Speicherabzug anfordern: who = me | partner | both. Partner bekommen die Bitte mit der nächsten Antwort."""
+        msgs = []
+        if who in ("me", "both"):
+            fn = getattr(self, "local_dump", None)
+            if fn and fn(note):
+                msgs.append("bei dir")
+            else:
+                msgs.append("bei dir nicht möglich (Spiel nicht verbunden)")
+        if who in ("partner", "both"):
+            if not hasattr(self, "dump_pending"):
+                self.dump_pending = {}
+            host = (self.host or "").lower()
+            for p in self.run.s.get("players", {}).values():
+                nm = (p.get("name") or "").lower()
+                if nm and nm != host:
+                    self.dump_pending[nm] = {"note": note, "t": time.time()}
+                    msgs.append(f"bei {p.get('name')} angefordert")
+        self.note("Speicherabzug: " + ", ".join(msgs) + ".")
+        return {"ok": True, "msg": ", ".join(msgs)}
 
     UNDO_TYPES = {"tut_done", "set_result", "set_dead", "reroll", "promote", "set_species", "clear_slot", "manual_enc", "move",
                   "override", "prompt", "start_challenge", "badges"}
@@ -534,7 +624,8 @@ def make_handler(store, code, run_ctx=None):
         def do_POST(self):
             try:
                 n = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(min(n, 1_000_000)) or b"{}")
+                cap = 300_000_000 if self.path == "/api/dump_upload" else 1_000_000
+                body = json.loads(self.rfile.read(min(n, cap)) or b"{}")
             except Exception:
                 return self._json({"error": "ungültige Anfrage"}, 400)
             if code and body.get("code") != code:
@@ -543,6 +634,23 @@ def make_handler(store, code, run_ctx=None):
                 self._json(store.event(str(body.get("name", "?"))[:24], body.get("event") or {}))
             elif self.path == "/api/action":
                 self._json(store.action(body.get("action") or {}, me=str(body.get("me") or "")[:24]))
+            elif self.path == "/api/dump":
+                if not self._local():
+                    return self._json({"error": "Speicherabzüge kann nur der Host auf seinem PC anfordern."}, 403)
+                who = body.get("who") if body.get("who") in ("me", "partner", "both") else "me"
+                self._json(store.request_dumps(who, str(body.get("note") or "")[:300]))
+            elif self.path == "/api/dump_upload":
+                import base64
+                who = str(body.get("name") or "?")[:24]
+                if body.get("error"):
+                    store.note(f"Speicherabzug bei {who} ging nicht: {str(body['error'])[:200]}")
+                    return self._json({"ok": True})
+                try:
+                    path = save_dump(str(body.get("file") or "abzug.zip"), base64.b64decode(body.get("data") or ""))
+                except Exception as e:
+                    return self._json({"error": f"Speichern ging nicht: {e}"})
+                store.note(f"Speicherabzug von {who} gespeichert: daten\\diagnose\\abzuege\\{os.path.basename(path)}")
+                self._json({"ok": True})
             elif self.path in ("/api/run_new", "/api/run_restore"):
                 import runs
                 if run_ctx is None or not self._local():
@@ -664,6 +772,8 @@ class Session:
                                 self.log(self.link)
                             else:
                                 self.link, self.link_ok = f"Mit Host {host} verbunden", True
+                                if isinstance(resp, dict) and resp.get("dump"):
+                                    self.partner_dump(resp["dump"], host, code, name)
                                 hg = resp.get("game") if isinstance(resp, dict) else None
                                 if hg in GAMEDATAS and hg != self.cfg.get("game"):
                                     self.follow_game(hg)
@@ -687,11 +797,52 @@ class Session:
             self.link = f"Verbinde mit {host} …"
             self.log(f"Verbinde mit Host {host}:{self.port} … Oberfläche: {self.ui_url}")
         self._send = send
-        if with_game:
+        if self.store is not None:
+            self.store.local_dump = self.local_dump
             self.watcher = GameWatcher(send, self.profiles(), pid=c.get("pid"), emu_name=c.get("emu"), log=self.log,
                                        only_game=c.get("game"))
             self.watcher.start()
         return self
+
+    def _dump(self, note, done):
+        """Abzug im Spiel-Thread anstoßen; done(ergebnis, fehler) wird dort aufgerufen."""
+        w = self.watcher
+        if not w or not getattr(w, "status", "").startswith("verbunden"):
+            return False
+        w.dump_req = {"note": note, "who": self.cfg.get("name") or "", "done": done}
+        return True
+
+    def local_dump(self, note):
+        def done(res, err=None):
+            if res:
+                path = save_dump(*res)
+                self.store.note(f"Speicherabzug gespeichert: daten\\diagnose\\abzuege\\{os.path.basename(path)}")
+            else:
+                self.store.note(f"Speicherabzug ging nicht: {err}")
+        return self._dump(note, done)
+
+    def partner_dump(self, req, host, code, name):
+        """Mitspieler: der Host hat einen Abzug angefordert -> machen und an den Host schicken."""
+        import base64
+        self.log("Der Host hat einen Speicherabzug angefordert – wird erstellt und geschickt …")
+
+        def done(res, err=None):
+            def upload():
+                body = {"code": code, "name": name}
+                if res:
+                    body.update(file=res[0], data=base64.b64encode(res[1]).decode("ascii"))
+                else:
+                    body["error"] = err or "Spiel nicht verbunden"
+                try:
+                    req_ = urllib.request.Request(f"http://{host}:{self.port}/api/dump_upload",
+                                                  json.dumps(body).encode("utf-8"), {"Content-Type": "application/json"})
+                    urllib.request.urlopen(req_, timeout=120).read()
+                    self.log("Speicherabzug an den Host geschickt.")
+                except Exception as e:
+                    self.log(f"Speicherabzug konnte nicht geschickt werden ({e}).")
+            threading.Thread(target=upload, daemon=True).start()
+        if not self._dump(req.get("note", ""), done):
+            done(None, "Spiel bei ihm nicht verbunden")
 
     @property
     def game(self):
