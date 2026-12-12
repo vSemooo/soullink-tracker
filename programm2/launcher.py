@@ -299,6 +299,7 @@ def serve():
     if srv is None:
         return None
     url = f"http://localhost:{srv.server_address[1]}"
+    sl.LAUNCHER_URL = url          # damit der Zurück-Knopf der Oberfläche das Startfenster sicher findet
     log(f"Startfenster: {url}")
     cfg = sl.load_settings()
     if cfg.get("autostart") and cfg.get("mode") and cfg.get("name") and cfg.get("game") in sl.GAMEDATAS:

@@ -586,6 +586,8 @@ def make_handler(store, code, run_ctx=None):
             return self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 
         def do_GET(self):
+            if self.path.startswith("/api/launcher"):
+                return self._json({"url": globals().get("LAUNCHER_URL") if self._local() else None})
             if self.path.split("?")[0] in ("/", "/index.html"):
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
