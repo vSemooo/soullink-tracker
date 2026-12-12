@@ -61,14 +61,17 @@ GAMEDATA_E.update(game="e", title="Smaragd", starter_places=[16])
 _FRLG = json.load(open(os.path.join(HERE, "gamedata_frlg_de.json"), encoding="utf-8"))
 GAMEDATA_FR = dict(_FRLG, game="fr", title="Feuerrot", starter_places=[88])
 GAMEDATA_LG = dict(_FRLG, game="lg", title="Blattgrün", starter_places=[88])
+_HGSS = json.load(open(os.path.join(HERE, "gamedata_hgss_de.json"), encoding="utf-8"))
+GAMEDATA_HG = dict(_HGSS, game="hg", title="HeartGold", starter_places=[126])
+GAMEDATA_SS = dict(_HGSS, game="ss", title="SoulSilver", starter_places=[126])
 GBA_CODES = {"BPE": "e", "BPR": "fr", "BPG": "lg"}       # Spielcode (ohne Sprachbuchstaben) -> Spiel
 GAMEDATAS = {"platin": GAMEDATA, "b2": GAMEDATA_B2, "x": GAMEDATA_X, "y": GAMEDATA_Y, "or": GAMEDATA_OR, "as": GAMEDATA_AS,
              "us": GAMEDATA_US, "um": GAMEDATA_UM, "e": GAMEDATA_E,
-             "fr": GAMEDATA_FR, "lg": GAMEDATA_LG}
+             "fr": GAMEDATA_FR, "lg": GAMEDATA_LG, "hg": GAMEDATA_HG, "ss": GAMEDATA_SS}
 CONSOLE_OF_GAME = {"platin": "ds", "b2": "ds", "x": "3ds", "y": "3ds", "or": "3ds", "as": "3ds", "us": "3ds", "um": "3ds",
-                   "e": "gba", "fr": "gba", "lg": "gba"}
+                   "e": "gba", "fr": "gba", "lg": "gba", "hg": "ds", "ss": "ds"}
 GEN6 = ("x", "y", "or", "as", "us", "um")      # 3DS-Spiele (Gen 6 und 7, gleiches Pokémon-Format)
-GAME_OF_CODE = {"CPU": "platin", "IRE": "b2", "IRD": "b2"}
+GAME_OF_CODE = {"CPU": "platin", "IRE": "b2", "IRD": "b2", "IPK": "hg", "IPG": "ss"}
 CHARS = {int(k, 16): v for k, v in GAMEDATA["chars"].items()}
 DEFAULT_PORT = 8765
 
@@ -237,11 +240,17 @@ class GameWatcher(threading.Thread):
             m = memreader.NDSMemory(pid)
             if m.locate(log=self.log, only=self.only_game):
                 game = m.game or "platin"
-                reader = B2Reader(m.read, GAMEDATA_B2["map_label"]) if game == "b2" else PlatinReader(m.read)
+                if game == "b2":
+                    reader = B2Reader(m.read, GAMEDATA_B2["map_label"])
+                elif game in ("hg", "ss"):
+                    from hgss_mem import HGSSReader
+                    reader = HGSSReader(m.read, game)
+                else:
+                    reader = PlatinReader(m.read)
                 return game, reader, getattr(m, "still_same", None)
         self.status = (f"melonDS läuft, aber Pokémon {GAMEDATAS[self.only_game]['title']} (DE) noch nicht im Spiel "
                        f"gefunden – Spielstand geladen? Richtiges Spiel gewählt?") if self.only_game else \
-            "melonDS läuft, aber Pokémon Platin oder Schwarz 2 (DE) noch nicht im Spiel gefunden"
+            "melonDS läuft, aber Pokémon Platin, Schwarz 2, HeartGold oder SoulSilver (DE) noch nicht im Spiel gefunden"
         return None
 
     def _connect_gba(self):
@@ -347,8 +356,12 @@ class GameWatcher(threading.Thread):
                             badges = reader.badges()
                         except Exception:
                             badges = None
+                        try:
+                            champ = reader.champion() if hasattr(reader, "champion") else None
+                        except Exception:
+                            champ = None
                         self.send({"kind": "status", "map": loc.get("map"), "battle": battle, "connected": True,
-                                   "game": self.game, "badges": badges, "caps": self.caps,
+                                   "game": self.game, "badges": badges, "caps": self.caps, "champ": champ,
                                    "console": CONSOLE_OF_GAME.get(self.game)})
                     fails = 0
                   except GameChanged:

@@ -331,10 +331,10 @@ if(BACK){const bb=document.getElementById('backbtn');bb.hidden=false;bb.onclick=
   if(confirm('Tracker beenden und zur Spielauswahl zurück?'+(host?'\n\nDu bist Host: Dein Mitspieler verliert solange die Verbindung, bis du wieder startest.':'')+'\n\nDer Run bleibt gespeichert.'))location.href=BACK+'/?stop=1'}}
 // Orden-Bilder werden wie die Pokémon-Bilder live von PokeAPI/sprites geladen (nicht im Repo)
 const KALOS=[43,44,45,46,47,48,49,50],HOENN=[17,18,19,20,21,22,23,24];
-const KANTO=[1,2,3,4,5,6,7,8];
+const KANTO=[1,2,3,4,5,6,7,8];const JOHTO_KANTO=[9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8];
 const BADGE_SET={platin:[25,26,27,28,29,30,31,32],   // Sinnoh
   b2:[34,35,36,37,38,39,41,42],                          // Basis, Toxin, Käfer, Blitz, Beben, Jet, Legenden, Wellen
-  x:KALOS,y:KALOS,or:HOENN,as:HOENN,e:HOENN,fr:KANTO,lg:KANTO};
+  x:KALOS,y:KALOS,or:HOENN,as:HOENN,e:HOENN,fr:KANTO,lg:KANTO,hg:JOHTO_KANTO,ss:JOHTO_KANTO};
 function bimg(i,st){const b=BADGE_SET[G.game||'platin'];return b?`<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges/${b[i]}.png" alt="${i+1}. Orden" loading="lazy">`:''}
 function duoBar(){
   // Soul Link: Orden und Level-Cap einmal über beiden Spielern (Cap = der kleinere, halb = nur einer hat ihn)
@@ -560,6 +560,7 @@ let runMsg='';
 
 /* ---------- Regeln ---------- */
 const RULES_SL=['Nur die erste Begegnung pro Gebiet zählt.','Dupes-Klausel: Entwicklungslinien, die einer von euch schon gefangen hat oder denen ihr schon begegnet seid (auch besiegt, geflohen oder verpasst, und die Starter), zählen nicht – dann zählt die nächste Begegnung.','Shiny-Klausel: Shinys verbrauchen kein Gebiet und dürfen jedes Paar ersetzen, das es beim Fang gibt – der Partner behält sein Pokémon, das ersetzte zählt nicht mehr.','Seelenband: Die Pokémon eines Gebiets sind verbunden und immer gemeinsam im Team oder gemeinsam in der Box.','Stirbt eines, ist auch der Partner tot. Fehlt einem die Begegnung (Flucht, besiegt), ist das Paar gesperrt.','Statics, Legendäre, Umherstreifer und Eier zählen als eigenes Gebiet. Geschenke zählen als Seelenband-Paar.','Doppelkämpfe mit einem Begleiter (z. B. Silvana im Ewigwald) zählen nicht – erst die nächste Begegnung allein.','Level-Cap: Nur ein Pokémon im Team darf das Level des nächsten Arenaleiters haben, alle anderen müssen mindestens zwei Level darunter bleiben. Das gilt vor dem Kampf – Level-Ups während des Kampfs sind erlaubt.','Die Challenge beginnt nach dem ersten Rivalenkampf (spätestens mit der ersten wilden Begegnung). In X/Y zählen Begegnungen erst nach dem Fang-Tutorial.','Ein Pokémon mit 0 KP gilt als tot.','Verliert einer einen Kampf (alle besiegt), ist der Run vorbei.'];
+const RULES_HGSS=['HeartGold/SoulSilver ist noch im Test.','Die Challenge startet mit den ersten Pokébällen – vorher zählen weder Begegnungen noch Tode.','Level-Cap: nach 8 Johto-Orden gilt bis zum Sieg über Siegfried der Liga-Cap, danach die Kanto-Arenen (nach Anzahl der Orden), zum Schluss Rot.','Mogelbaum, rotes Garados, Relaxo, Lapras, Lektrobal im Rocket-Versteck, die Legendären und die umherstreifenden Pokémon zählen als Static.'];
 const RULES_FRLG=['Feuerrot/Blattgrün ist noch im Test: In mGBA muss das Skript soullink_mgba.lua geladen sein (Werkzeuge → Skripting → Datei → Skript laden).','Die Challenge startet nach dem ersten Rivalenkampf, Begegnungen zählen ab den ersten Pokébällen.','Die Fang-Vorführung des alten Mannes, die Pokémon-Fan-Kämpfe und der Geist im Pokémon-Turm zählen nicht.','Relaxo, Lektrobal im Kraftwerk und die Legendären zählen als Static.'];
 const RULES_E=['Smaragd ist noch im Test: In mGBA muss das Skript soullink_mgba.lua geladen sein (Werkzeuge → Skripting → Datei → Skript laden).','Heikos Fang-Vorführung zählt nicht.','Die Challenge startet mit den ersten Pokébällen – vorher zählen weder Begegnungen noch Tode.'];
 const RULES_ORAS=['Horden zählen nicht als Begegnung.','Omega Rubin / Alpha Saphir ist noch im Test: Das Gebiet erkennt der Tracker im wilden Kampf. Nur falls nicht, rechts von Hand wählen.'];
@@ -571,7 +572,7 @@ function render(){if(!S)return;buildColors();renderTop();renderNav();
   const ae=document.activeElement;const busySel=ae&&$('main').contains(ae)&&ae.tagName==='SELECT';
   if(!busySel)({team:renderTeam,gebiete:renderGebiete,box:renderBox,friedhof:renderFriedhof,details:renderDetails,typen:renderTypen,run:renderRun}[page]||renderTeam)();
   renderAside();
-  $('ruleslist').innerHTML=(S.solo?RULES_SOLO:RULES_SL).concat(['x','y'].includes(G.game)?RULES_XY:['or','as'].includes(G.game)?RULES_ORAS:G.game==='e'?RULES_E:['fr','lg'].includes(G.game)?RULES_FRLG:[]).map(r=>`<li>${esc(r)}</li>`).join('');
+  $('ruleslist').innerHTML=(S.solo?RULES_SOLO:RULES_SL).concat(['x','y'].includes(G.game)?RULES_XY:['or','as'].includes(G.game)?RULES_ORAS:G.game==='e'?RULES_E:['fr','lg'].includes(G.game)?RULES_FRLG:['hg','ss'].includes(G.game)?RULES_HGSS:[]).map(r=>`<li>${esc(r)}</li>`).join('');
   $('newruntxt').textContent=RUNS.current?`Run ${RUNS.current.nr||''} wird archiviert und kann unter „Run“ jederzeit zurückgeholt werden. Der neue Run bekommt die nächste Nummer.`:''}
 let busy=false;
 async function load(){if(busy)return;busy=true;

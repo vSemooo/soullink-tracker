@@ -478,6 +478,8 @@ class Run:
                 p["badges_auto"] = True
             if ev.get("caps"):
                 p["caps"] = ev["caps"]
+            if ev.get("champ") is not None:
+                p["champ"] = bool(ev["champ"])
             p["battle"] = ev.get("battle")
             if ev.get("map") is not None:
                 p["map"] = ev["map"]
@@ -519,11 +521,11 @@ class Run:
             p["tut_known"] = True
             if ev.get("done") and not p.get("tut_done"):
                 p["tut_done"] = True
-                if self.g.get("game") == "e":
+                if self.g.get("game") in ("e", "hg", "ss"):
                     self.log(slot, f"{p['name']}: erste Pokébälle erhalten – ab jetzt zählen wilde Begegnungen.")
                 else:
                     self.log(slot, f"{p['name']}: Fang-Tutorial erkannt – ab jetzt zählen wilde Begegnungen.")
-            if ev.get("done") and self.g.get("game") == "e" and not self.started(slot) and st.get("late_start", True):
+            if ev.get("done") and self.g.get("game") in ("e", "hg", "ss") and not self.started(slot) and st.get("late_start", True):
                 p["started"] = True       # Smaragd (Hausregel): Start mit den ersten Pokébällen
                 self.log(slot, f"Ab jetzt läuft die Nuzlocke-Challenge für {p['name']}.")
             return {}
@@ -535,7 +537,7 @@ class Run:
             p["fight_end"] = time.time()
 
             have_starter = (self.area(STARTER_LABEL, create=False) or {}).get(slot) or p.get("team")
-            if not self.started(slot) and have_starter and st.get("late_start", True) and self.g.get("game") != "e":
+            if not self.started(slot) and have_starter and st.get("late_start", True) and self.g.get("game") not in ("e", "hg", "ss"):
                 p["started"] = True
                 self.log(slot, f"Erster Trainerkampf vorbei – ab jetzt läuft die Nuzlocke-Challenge für {p['name']}.")
             return {}
@@ -553,7 +555,7 @@ class Run:
             p["battle"] = {"label": ev.get("label"), "mons": ev.get("mons"), "t": time.time()}
             if not p.get("pre_tut_logged"):
                 p["pre_tut_logged"] = True
-                if self.g.get("game") in ("e", "fr", "lg"):
+                if self.g.get("game") in ("e", "fr", "lg", "hg", "ss"):
                     self.log(slot, f"{p['name']}: wilder Kampf ohne Pokébälle – zählt nicht. Begegnungen "
                                    f"zählen erst ab den ersten Pokébällen.")
                 else:
@@ -1139,10 +1141,17 @@ def view(run):
         if not caps or b is None:
             continue
         gyms = caps["gyms"]
-        if b < len(gyms):
+        if caps.get("league_at") is not None and b >= caps["league_at"] and not p.get("champ") and \
+                b == caps["league_at"]:
+            # HGSS: nach 8 Johto-Orden kommt erst die Liga, danach Kanto
+            cap, nxt = caps.get("league_champ", max(caps.get("league") or [0])), \
+                f"Top Vier (Siegfried Lv. {caps.get('league_champ')})"
+        elif b < len(gyms):
             cap, nxt = gyms[b], (f"{b + 1}. Prüfung" if run.g.get("game") in ("us", "um") else f"{b + 1}. Arena")
         else:
             cap, nxt = max(caps["e4"] + [0]), f"Top Vier (Champ Lv. {caps['champ']})"
+            if caps.get("league_at") is not None:
+                nxt = f"Kampf gegen Rot (Lv. {caps['champ']})"
         caps_view[slot] = {"badges": b, "cap": cap, "rest": cap - 2, "next": nxt, "auto": bool(p.get("badges_auto")),
                            "n": len(gyms)}
         in_fight = (p.get("fight") and time.time() - p["fight"] < 1800) or \
