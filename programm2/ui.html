@@ -325,7 +325,7 @@ function playerCard(k){const p=S.players[k];
 let openVio=null;
 const GEN6=['x','y','or','as','us','um'];const GBA=['e','fr','lg'];
 const ME=(new URLSearchParams(location.search).get('me')||'').toLowerCase();
-const BACK=(()=>{const b=new URLSearchParams(location.search).get('back')||'';return /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(b)?b:''})();
+const BACK=(()=>{const b=new URLSearchParams(location.search).get('back')||'';return /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(b)?b:'http://localhost:8766'})();   // ohne Angabe: Standard-Adresse des Startfensters
 if(BACK){const bb=document.getElementById('backbtn');bb.hidden=false;bb.onclick=()=>{
   const host=S&&!S.solo&&(S.players.p1?.name||'').toLowerCase()===ME;
   if(confirm('Tracker beenden und zur Spielauswahl zurück?'+(host?'\n\nDu bist Host: Dein Mitspieler verliert solange die Verbindung, bis du wieder startest.':'')+'\n\nDer Run bleibt gespeichert.'))location.href=BACK+'/?stop=1'}}

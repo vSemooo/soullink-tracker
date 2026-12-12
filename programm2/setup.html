@@ -51,6 +51,8 @@ pre{white-space:pre-wrap;font-size:11px;color:var(--mute);max-height:180px;overf
 .check{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink)}
 .romline{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
 @media(max-width:620px){.c2,.c3{grid-template-columns:1fr}}
+.genhd{grid-column:1/-1;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut,#8a93ad);margin:8px 0 -2px;padding-bottom:4px;border-bottom:1px solid rgba(255,255,255,.06)}
+.genhd:first-child{margin-top:0}
 </style>
 </head>
 <body>
@@ -121,9 +123,10 @@ function pressed(sel,attr,v){document.querySelectorAll(sel).forEach(b=>b.setAttr
 function renderConsoles(){
   $('consoles').innerHTML=CONSOLES.map(([k,n,emu,ic])=>{const e=EM[k]||{};
     return `<button class="opt" type="button" data-con="${k}" aria-pressed="${con===k}"><div class="${ic}"></div><div><b>${n}</b><small>${emu}</small></div>${e.running?`<span class="ok">● ${emu} läuft</span>`:`<span class="no">${emu} nicht offen</span>`}</button>`}).join('')}
-function renderGames(){const list=GAMES[con]||[];
-  $('games').innerHTML=list.length?list.map(([k,n,reg,c,s])=>{const det=(EM[con]||{}).game===k;
-    return `<button class="opt" type="button" data-game="${k}" aria-pressed="${game===k}"><div class="rom" style="background:${c}">${s}</div><div><b>${n}</b><small>${reg}${det?' · erkannt im Emulator':''}</small></div>${det?'<span class="ok">✓</span>':''}</button>`}).join('')
+const GEN_OF={e:3,fr:3,lg:3,platin:4,b2:5,x:6,y:6,or:6,as:6,us:7,um:7};
+function renderGames(){const list=(GAMES[con]||[]).slice().sort((a,b)=>GEN_OF[a[0]]-GEN_OF[b[0]]);let last=0;
+  $('games').innerHTML=list.length?list.map(([k,n,reg,c,s])=>{const det=(EM[con]||{}).game===k;const g=GEN_OF[k];const hd=g!==last?`<div class="genhd">Gen ${g}</div>`:'';last=g;
+    return hd+`<button class="opt" type="button" data-game="${k}" aria-pressed="${game===k}"><div class="rom" style="background:${c}">${s}</div><div><b>${n}</b><small>${reg}${det?' · erkannt im Emulator':''}</small></div>${det?'<span class="ok">✓</span>':''}</button>`}).join('')
     :'<span class="muted">Erst die Konsole wählen.</span>';
   $('romline').hidden=con!=='ds'}
 function setCon(k){if(con!==k){con=k;if(!(GAMES[k]||[]).some(g=>g[0]===game)){game=(EM[k]||{}).game||null}}renderConsoles();renderGames();loadRun()}
