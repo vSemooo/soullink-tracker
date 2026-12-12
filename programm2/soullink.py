@@ -358,10 +358,11 @@ class GameWatcher(threading.Thread):
                             badges = None
                         try:
                             champ = reader.champion() if hasattr(reader, "champion") else None
+                            bmask = reader.badge_mask() if hasattr(reader, "badge_mask") else None
                         except Exception:
-                            champ = None
+                            champ = bmask = None
                         self.send({"kind": "status", "map": loc.get("map"), "battle": battle, "connected": True,
-                                   "game": self.game, "badges": badges, "caps": self.caps, "champ": champ,
+                                   "game": self.game, "badges": badges, "caps": self.caps, "champ": champ, "badge_mask": bmask,
                                    "console": CONSOLE_OF_GAME.get(self.game)})
                     fails = 0
                   except GameChanged:

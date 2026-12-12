@@ -116,6 +116,13 @@ class HGSSReader(PlatinReader):
         j, k = self.read(b + OFF_JOHTO, 1)[0], self.read(b + OFF_KANTO, 1)[0]
         return bin(j).count("1") + bin(k).count("1")
 
+    def badge_mask(self):
+        """Welche Orden genau: Bit 0–7 Johto (Falk … Sandra), Bit 8–15 Kanto (Rocko … Blau)."""
+        b = self.save_base()
+        if not b:
+            return None
+        return self.read(b + OFF_JOHTO, 1)[0] | (self.read(b + OFF_KANTO, 1)[0] << 8)
+
     def champion(self):
         """Top Vier / Siegfried besiegt (Ruhmeshalle)?"""
         b = self.save_base()

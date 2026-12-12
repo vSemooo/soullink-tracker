@@ -480,6 +480,8 @@ class Run:
                 p["caps"] = ev["caps"]
             if ev.get("champ") is not None:
                 p["champ"] = bool(ev["champ"])
+            if ev.get("badge_mask") is not None:
+                p["badge_mask"] = int(ev["badge_mask"])
             p["battle"] = ev.get("battle")
             if ev.get("map") is not None:
                 p["map"] = ev["map"]
@@ -1141,7 +1143,23 @@ def view(run):
         if not caps or b is None:
             continue
         gyms = caps["gyms"]
-        if caps.get("league_at") is not None and b >= caps["league_at"] and not p.get("champ") and \
+        bylead = caps.get("leaders")
+        if bylead and p.get("badge_mask") is not None:
+            # HGSS: Cap = niedrigstes Ass-Level aller noch nicht besiegten Leiter der aktuellen Region
+            mask = p["badge_mask"]
+            jo = [(lv, nmx) for i, (nmx, lv) in enumerate(bylead["johto"]) if not mask >> i & 1]
+            ka = [(lv, nmx) for i, (nmx, lv) in enumerate(bylead["kanto"]) if not mask >> (8 + i) & 1]
+            if jo:
+                cap, who = min(jo)
+                nxt = f"Arena ({' / '.join(n for l, n in sorted(jo) if l == cap)})"
+            elif not p.get("champ"):
+                cap, nxt = caps.get("league_champ", 50), f"Top Vier (Siegfried Lv. {caps.get('league_champ')})"
+            elif ka:
+                cap, who = min(ka)
+                nxt = f"Arena ({' / '.join(n for l, n in sorted(ka) if l == cap)})"
+            else:
+                cap, nxt = caps["champ"], f"Kampf gegen Rot (Lv. {caps['champ']})"
+        elif caps.get("league_at") is not None and b >= caps["league_at"] and not p.get("champ") and \
                 b == caps["league_at"]:
             # HGSS: nach 8 Johto-Orden kommt erst die Liga, danach Kanto
             cap, nxt = caps.get("league_champ", max(caps.get("league") or [0])), \
