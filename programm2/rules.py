@@ -1171,7 +1171,7 @@ def view(run):
             if caps.get("league_at") is not None:
                 nxt = f"Kampf gegen Rot (Lv. {caps['champ']})"
         caps_view[slot] = {"badges": b, "cap": cap, "rest": cap - 2, "next": nxt, "auto": bool(p.get("badges_auto")),
-                           "n": len(gyms)}
+                           "n": len(gyms), "mask": p.get("badge_mask"), "champ": bool(p.get("champ"))}
         in_fight = (p.get("fight") and time.time() - p["fight"] < 1800) or \
             time.time() - (p.get("fight_end") or 0) < 20      # Level-Ups im Kampf (z. B. Arena) sind erlaubt
         if st.get("level_cap", True) and not in_fight:
