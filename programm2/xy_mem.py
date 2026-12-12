@@ -457,6 +457,20 @@ class ORASReader(XYReader):
     def _valid_locs(self):
         return set(range(170, 356, 2))      # Hoenn-Orte (Gen-6-Ortsliste 170–354)
 
+    # Beim Angeln bleiben die beiden Kampf-Ort-Felder leer. Dieses Feld trug in allen Abzügen den Ort
+    # (Route 101 = 204, Route 102 = 206 im Gras, Route 114 = 230 geangelt; Diagnose 12.12.2026).
+    BATTLE_LOC_ALT = 0x08D36774
+
+    def battle_location(self):
+        loc = super().battle_location()
+        if loc is not None:
+            return loc
+        try:
+            a = struct.unpack("<H", self.read(self.BATTLE_LOC_ALT, 2))[0]
+        except OSError:
+            return None
+        return a if a in self._valid_locs() else None
+
 
 class USUMReader(XYReader):
     """Ultra Sonne / Ultra Mond (Gen 7). Pokémon-Format und Kampfblock wie Gen 6, aber im Gen-7-Speicher ab 0x30000000.
