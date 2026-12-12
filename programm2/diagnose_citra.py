@@ -608,7 +608,7 @@ def part_kampf_ort(where):
         print(f"Gespeichert: {fn7}")
 
 
-GAME_NAMES = {"e": "Smaragd", "fr": "Feuerrot", "lg": "Blattgruen", "x": "X", "y": "Y", "or": "Omega Rubin", "as": "Alpha Saphir", "us": "Ultra Sonne", "um": "Ultra Mond"}
+GAME_NAMES = {"hg": "HeartGold", "ss": "SoulSilver", "platin": "Platin", "b2": "Schwarz2", "e": "Smaragd", "fr": "Feuerrot", "lg": "Blattgruen", "x": "X", "y": "Y", "or": "Omega Rubin", "as": "Alpha Saphir", "us": "Ultra Sonne", "um": "Ultra Mond"}
 SITUATIONS = {"1": ("wild", "wilder Kampf"), "2": ("trainer", "Trainerkampf"), "3": ("draussen", "draußen, kein Kampf"),
               "4": ("box", "draußen, Pokémon in Box 1 Platz 1")}
 
@@ -619,6 +619,19 @@ def _ask(text, default=""):
     except EOFError:
         v = ""
     return v or default
+
+
+def _melonds():
+    """melonDS mit laufendem DS-Spiel suchen (für Abzüge von DS-Spielen)."""
+    try:
+        import memreader
+        for pid, name in memreader.find_emulator_pids():
+            m = memreader.NDSMemory(pid)
+            if m.locate(log=lambda *a: None):
+                return m
+    except Exception as e:
+        print("melonDS-Suche fehlgeschlagen:", e)
+    return None
 
 
 def _dump_range(rpc, lo, hi, label):
@@ -652,15 +665,22 @@ def part_abzug():
     except Exception:
         gba = None
     rpc = gba or _rpc_game()
+    nds = None
     if not rpc:
-        print("Weder mGBA (mit geladenem soullink_mgba.lua) noch Azahar (RPC-Server an?) antworten.")
+        nds = _melonds()
+        rpc = nds
+    if not rpc:
+        print("Weder mGBA (mit Skript), Azahar (RPC-Server an?) noch melonDS (mit geladenem Spielstand) gefunden.")
         return False
     game, title, procs = None, None, []
+    if nds:
+        game = nds.game
+        print(f"melonDS gefunden – Spiel: {game}")
     if gba:
         game = {"BPE": "e", "BPR": "fr", "BPG": "lg"}.get(code[:3])
         print(f"mGBA verbunden – Spielcode {code}")
     try:
-        if gba:
+        if gba or nds:
             raise RuntimeError
         from azahar import AzaharRPC, TITLES
         a = AzaharRPC()
@@ -671,11 +691,11 @@ def part_abzug():
     except Exception:
         pass
     try:
-        if gba:
+        if gba or nds:
             raise OSError
         gen7 = game in ("us", "um") or any(rpc.read(0x33F00000, 0x10000) or b"")
     except OSError:
-        gen7 = game in ("us", "um") and not gba
+        gen7 = game in ("us", "um") and not gba and not nds
     print(f"\nSpiel: {GAME_NAMES.get(game, 'unbekannt')}{' · 7. Generation erkannt' if gen7 else ''}"
           f"  (Titel-ID {title or 0:016X})\n")
     print("Was ist gerade auf dem Bildschirm?")
@@ -695,7 +715,9 @@ def part_abzug():
     hp = _ask("KP deines ersten Pokémon (z. B. 18/22, leer = egal): ", "")
     print("\nSichere Speicher … bitte das Spiel nicht weiterspielen, bis „Fertig“ kommt.")
     t0 = time.time()
-    if gba:
+    if nds:
+        parts = {"speicher_02000000.bin.z": _dump_range(rpc, 0x02000000, 0x02400000, "DS-Speicher")}
+    elif gba:
         parts = {"speicher_02000000.bin.z": _dump_range(rpc, 0x02000000, 0x02040000, "EWRAM"),
                  "speicher_03000000.bin.z": _dump_range(rpc, 0x03000000, 0x03010000, "IWRAM")}
     else:

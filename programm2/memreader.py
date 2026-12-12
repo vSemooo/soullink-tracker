@@ -9,7 +9,8 @@ import struct
 import sys
 
 # ROM-Header-Kopie am RAM-Ende: Spielname + Spielcode
-SIGNATURES = {b"POKEMON PL\x00\x00CPUD": "platin", b"POKEMON B2\x00\x00IRED": "b2"}
+SIGNATURES = {b"POKEMON PL\x00\x00CPUD": "platin", b"POKEMON B2\x00\x00IRED": "b2",
+              b"POKEMON HG\x00\x00IPKD": "hg", b"POKEMON SS\x00\x00IPGD": "ss"}
 SIGNATURE = b"POKEMON PL\x00\x00CPUD"
 SIG_OFFSET = 0x3FFE00
 RAM_SIZE = 0x400000
@@ -139,6 +140,12 @@ def find_emulator_pids(name_filter=None):
 
 def _looks_valid(read_ram, game="platin"):
     """Prüft, ob der gefundene Block wirklich das laufende Spiel ist (gültiger Spielstand + Team)."""
+    if game in ("hg", "ss"):
+        try:
+            from hgss_mem import HGSSReader
+        except ImportError:
+            return True               # noch kein Leser (nur Diagnose)
+        return HGSSReader(read_ram, game).save_base() is not None
     if game == "b2":
         from b2_mem import B2Reader
         return B2Reader(read_ram).save_base() is not None
