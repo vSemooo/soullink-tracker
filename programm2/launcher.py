@@ -49,6 +49,32 @@ def start_session(cfg):
 _EMU_CACHE = {"t": 0, "v": {}}
 
 
+_DS_GAME = {}      # Prozess-ID -> erkanntes DS-Spiel (Suche läuft im Hintergrund, dauert ein paar Sekunden)
+
+
+def _ds_game(pid):
+    """Welches DS-Spiel läuft in melonDS? Erst nach der Hintergrund-Suche bekannt; danach alle 30 s neu prüfen."""
+    import threading
+    st = _DS_GAME.get(pid)
+    if st and (st["busy"] or time.time() - st["t"] < 30):
+        return st["game"]
+
+    def work():
+        game = None
+        try:
+            import memreader
+            m = memreader.NDSMemory(pid)
+            if m.locate(log=lambda *a: None):
+                game = m.game
+        except Exception:
+            pass
+        _DS_GAME[pid] = {"busy": False, "t": time.time(), "game": game}
+
+    _DS_GAME[pid] = {"busy": True, "t": time.time(), "game": (st or {}).get("game")}
+    threading.Thread(target=work, daemon=True).start()
+    return _DS_GAME[pid]["game"]
+
+
 def detect_emus():
     """Welche Emulatoren laufen gerade (für das Startfenster)? Höchstens alle 2 s neu prüfen."""
     if time.time() - _EMU_CACHE["t"] < 2:
@@ -56,7 +82,10 @@ def detect_emus():
     out = {"ds": {"running": False}, "3ds": {"running": False}, "gba": {"running": False}}
     try:
         import memreader
-        out["ds"]["running"] = bool(memreader.find_emulator_pids(None))
+        pids = memreader.find_emulator_pids(None)
+        out["ds"]["running"] = bool(pids)
+        if pids:
+            out["ds"]["game"] = _ds_game(pids[0][0])
     except Exception:
         pass
     try:
