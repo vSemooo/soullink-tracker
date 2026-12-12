@@ -122,6 +122,12 @@ class XYReader:
         return mons or None
 
     def party(self):
+        # Immer zuerst die feste Team-Adresse: war das Team beim Laden kurz nicht lesbar, hatte die Suche sonst
+        # eine veraltete Kopie gefunden und blieb bis zum Neustart daran hängen (fehlendes Pokémon im Team)
+        if self.PARTY_ADDR and self._party_addr != self.PARTY_ADDR:
+            mons = self._read_party_at(self.PARTY_ADDR)
+            if mons:
+                self._party_addr = self.PARTY_ADDR
         mons = self._read_party_at(self._party_addr) if self._party_addr else None
         if mons:
             self._otid = mons[0]["otid"]
