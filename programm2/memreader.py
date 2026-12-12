@@ -144,7 +144,16 @@ def _looks_valid(read_ram, game="platin"):
         try:
             from hgss_mem import HGSSReader
         except ImportError:
-            return True               # noch kein Leser (nur Diagnose)
+            # noch kein Leser (nur Diagnose): der ganze 4-MB-Block muss lesbar sein und Daten enthalten
+            # (melonDS hat Spiegel-Bereiche, die nur teilweise eingeblendet sind)
+            filled = 0
+            for o in range(0, RAM_SIZE, 0x10000):
+                try:
+                    d = read_ram(0x02000000 + o, 0x10000)
+                except Exception:
+                    return False
+                filled += d.count(0) < len(d)
+            return filled >= 56
         return HGSSReader(read_ram, game).save_base() is not None
     if game == "b2":
         from b2_mem import B2Reader
@@ -182,7 +191,7 @@ class NDSMemory:
             try:
                 if self.read(0x023FFE00, 16) == sig and _looks_valid(self.read, game):
                     self.game = game
-                    log(f"DS-Arbeitsspeicher gefunden bei 0x{base:X} ({'Schwarz 2' if game == 'b2' else 'Platin'})")
+                    log(f"DS-Arbeitsspeicher gefunden bei 0x{base:X} ({ {'b2': 'Schwarz 2', 'hg': 'HeartGold', 'ss': 'SoulSilver'}.get(game, 'Platin')})")
                     return True
             except Exception:
                 pass
