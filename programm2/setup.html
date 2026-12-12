@@ -32,6 +32,7 @@ h1{font-size:22px}.lead{color:var(--mute);font-size:13px;margin-bottom:8px}
 .ico.gba{width:50px;height:28px;border-radius:12px}.ico.gba:before{content:"";position:absolute;left:15px;right:15px;top:6px;bottom:6px;background:#7a86aa;border-radius:2px}
 .ico.n3:before{content:"";position:absolute;left:5px;right:5px;top:4px;height:12px;background:#7a86aa;border-radius:2px}
 .ico.n3:after{content:"";position:absolute;left:10px;right:10px;bottom:4px;height:10px;background:#5b6584;border-radius:2px}
+.conlogo{width:56px;height:36px;object-fit:contain;flex:none}
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
 @media(max-width:820px){.tiles{grid-template-columns:repeat(3,1fr)}}@media(max-width:560px){.tiles{grid-template-columns:repeat(2,1fr)}}
 .tile{position:relative;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;padding:0;text-align:left;cursor:pointer;color:inherit;font:inherit}
@@ -131,11 +132,13 @@ function stages(){const a=picked.con,b=a&&picked.game&&!!game,c=b&&picked.mode&&
 function pressed(sel,attr,v){document.querySelectorAll(sel).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[attr]===v)))}
 function renderConsoles(){
   $('consoles').innerHTML=CONSOLES.map(([k,n,emu,ic])=>{const e=EM[k]||{};
-    return `<button class="opt" type="button" data-con="${k}" aria-pressed="${con===k}"><div class="${ic}"></div><div><b>${n}</b><small>${emu}</small></div>${e.running?`<span class="ok">● ${emu} läuft</span>`:`<span class="no">${emu} nicht offen</span>`}</button>`}).join('')}
+    const cf=coverFile(n);
+    return `<button class="opt" type="button" data-con="${k}" aria-pressed="${con===k}">${cf?`<img class="conlogo" src="/covers/${encodeURIComponent(cf)}" alt="">`:`<div class="${ic}"></div>`}<div><b>${n}</b><small>${emu}</small></div>${e.running?`<span class="ok">● ${emu} läuft</span>`:`<span class="no">${emu} nicht offen</span>`}</button>`}).join('')}
 const COVER_TITLE={e:'Smaragd',fr:'Feuerrot',lg:'Blattgrün',platin:'Platin',hg:'HeartGold',ss:'SoulSilver',b2:'Schwarz 2',x:'X',y:'Y',or:'Omega Rubin',as:'Alpha Saphir',us:'Ultra Sonne',um:'Ultra Mond'};
 const COVER_MON={e:384,fr:6,lg:3,platin:487,hg:250,ss:249,b2:10022,x:716,y:717,or:383,as:382,us:10155,um:10156};   // Legendäres vom Cover (PokeAPI), falls kein eigenes Bild
-let COVERS=[];fetch('/api/covers').then(r=>r.json()).then(c=>{COVERS=c;renderGames()}).catch(()=>{});
-function coverUrl(k){const t=COVER_TITLE[k];const f=COVERS.find(f=>f.replace(/\.[^.]+$/,'').normalize('NFC').toLowerCase()===String(t).normalize('NFC').toLowerCase());
+let COVERS=[];fetch('/api/covers').then(r=>r.json()).then(c=>{COVERS=c;renderConsoles();renderGames()}).catch(()=>{});
+function coverFile(t){return COVERS.find(f=>f.replace(/\.[^.]+$/,'').normalize('NFC').toLowerCase()===String(t).normalize('NFC').toLowerCase())}
+function coverUrl(k){const f=coverFile(COVER_TITLE[k]);
   return f?'/covers/'+encodeURIComponent(f):'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/'+COVER_MON[k]+'.png'}
 const GEN_OF={e:3,fr:3,lg:3,platin:4,hg:4,ss:4,b2:5,x:6,y:6,or:6,as:6,us:7,um:7};
 function renderGames(){const list=(GAMES[con]||[]).slice().sort((a,b)=>GEN_OF[a[0]]-GEN_OF[b[0]]);let last=0;
