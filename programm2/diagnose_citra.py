@@ -625,7 +625,11 @@ def _melonds():
     """melonDS mit laufendem DS-Spiel suchen (für Abzüge von DS-Spielen)."""
     try:
         import memreader
-        for pid, name in memreader.find_emulator_pids():
+        procs = [(p, n) for p, n in memreader.find_emulator_pids() if "melon" in n.lower()]
+        if not procs:
+            return None
+        print("melonDS gefunden – suche das Spiel im Speicher (kann bis zu einer Minute dauern) …", flush=True)
+        for pid, name in procs:
             m = memreader.NDSMemory(pid)
             if m.locate(log=lambda *a: None):
                 return m
@@ -664,11 +668,10 @@ def part_abzug():
         code = gba.connect()
     except Exception:
         gba = None
-    rpc = gba or _rpc_game()
     nds = None
-    if not rpc:
+    if not gba:
         nds = _melonds()
-        rpc = nds
+    rpc = gba or nds or _rpc_game()
     if not rpc:
         print("Weder mGBA (mit Skript), Azahar (RPC-Server an?) noch melonDS (mit geladenem Spielstand) gefunden.")
         return False
