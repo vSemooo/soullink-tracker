@@ -276,9 +276,32 @@ class FRLGReader(EmeraldReader):
     BALLS_N = 13
     ZONE_MAX = 0xC5
 
+    # Die deutsche Version hat im IWRAM alles um 0xB0 Bytes verschoben (per Diagnose bestätigt);
+    # beim ersten Zugriff wird die passende Variante gewählt.
+    IWRAM_SHIFTS = (-0xB0, 0)
+
     def __init__(self, read, game="fr", map_label=None):
         super().__init__(read, game, map_label)
         self.STATICS = set()
+        self._iwram_ok = False
+
+    def _detect_iwram(self):
+        if self._iwram_ok:
+            return
+        base_s1, base_st, base_ib = FRLGReader.SAVE1_PTR, FRLGReader.STORAGE_PTR, FRLGReader.IN_BATTLE
+        for sh in self.IWRAM_SHIFTS:
+            try:
+                a, b, c = struct.unpack("<III", self.read(base_s1 + sh, 12))
+            except OSError:
+                return
+            if all(EWRAM[0] <= x < EWRAM[1] for x in (a, b, c)):
+                self.SAVE1_PTR, self.STORAGE_PTR, self.IN_BATTLE = base_s1 + sh, base_st + sh, base_ib + sh
+                self._iwram_ok = True
+                return
+
+    def party(self):
+        self._detect_iwram()
+        return super().party()
 
     def tutorial_done(self):
         return None                       # Start nach dem ersten Rivalenkampf (wie Platin)
