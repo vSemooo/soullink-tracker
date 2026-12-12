@@ -132,6 +132,27 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(page)))
             self.end_headers()
             self.wfile.write(page)
+        elif self.path.startswith("/covers/"):
+            # eigene Cover-Bilder aus programm2/covers (nur Bilddateien, keine Unterordner)
+            from urllib.parse import unquote
+            name = os.path.basename(unquote(self.path.split("?")[0][len("/covers/"):]))
+            ext = os.path.splitext(name)[1].lower()
+            path = os.path.join(sl.HERE, "covers", name)
+            types = {".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
+            if ext in types and os.path.isfile(path):
+                data = open(path, "rb").read()
+                self.send_response(200)
+                self.send_header("Content-Type", types[ext])
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "max-age=300")
+                self.end_headers()
+                self.wfile.write(data)
+            else:
+                self.send_error(404)
+        elif self.path.startswith("/api/covers"):
+            d = os.path.join(sl.HERE, "covers")
+            self._json(sorted(f for f in (os.listdir(d) if os.path.isdir(d) else [])
+                              if os.path.splitext(f)[1].lower() in (".png", ".webp", ".jpg", ".jpeg")))
         elif self.path.startswith("/api/emus"):
             self._json(detect_emus())
         elif self.path.startswith("/api/state"):
