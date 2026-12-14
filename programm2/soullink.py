@@ -386,7 +386,7 @@ class GameWatcher(threading.Thread):
                 self.status = f"Verbindung verloren ({e}) – suche erneut"
                 self.log(self.status)
                 try:
-                    self.send({"kind": "status", "connected": False, "battle": None})
+                    self.send({"kind": "status", "connected": False, "battle": None, "info": self.status})
                 except Exception:
                     pass
                 time.sleep(3)

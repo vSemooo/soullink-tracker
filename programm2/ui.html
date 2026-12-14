@@ -284,7 +284,7 @@ function renderTop(){
   $('emuchip').title=pl.map(p=>`${p.name}: ${online(p)?'im Spiel':reach(p)?(p.info||'Tracker verbunden, Spiel noch nicht erkannt'):'offline'}`).join('\n');
   const pc=$('partnerchip');
   if(S.solo){pc.hidden=true}else{pc.hidden=false;const ps=SLOTS().map(k=>S.players[k]).filter(Boolean);
-    pc.innerHTML=ps.length<2?'<span class="dot"></span>Warte auf Partner':ps.map(p=>`<span class="dot ${dotCls(p)}" title="${online(p)?'im Spiel':reach(p)?esc(p.info||'verbunden, Spiel noch nicht erkannt'):'offline'}"></span>${esc(p.name)}`).join(' &nbsp;')}
+    pc.innerHTML=ps.length<2?'<span class="dot"></span>Warte auf Partner':ps.map(p=>`<span class="dot ${dotCls(p)}" title="${online(p)?'im Spiel':reach(p)?esc(p.info||'Tracker verbunden, sein Spiel wird gerade nicht gelesen'):'offline'}"></span>${esc(p.name)}`).join(' &nbsp;')}
   $('newrunbtn').hidden=!RUNS.manage;
   document.title=`SoulLink Tracker · ${cur&&cur.nr?'Run '+cur.nr:''}`}
 
