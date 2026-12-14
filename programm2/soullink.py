@@ -446,6 +446,17 @@ def save_dump(name, data):
     return path
 
 
+class QuietServer(ThreadingHTTPServer):
+    """Wie ThreadingHTTPServer, aber ohne Fehlerausgabe, wenn der Browser eine Anfrage abbricht."""
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        import sys
+        if isinstance(sys.exc_info()[1], (ConnectionAbortedError, ConnectionResetError, BrokenPipeError)):
+            return
+        super().handle_error(request, client_address)
+
+
 # ======================================================================= Host-Seite
 class RunStore:
     def __init__(self, path, solo=False, game=None, host=None):
@@ -736,7 +747,7 @@ class Session:
             store = RunStore(runs.run_path(DATA_DIR, c), solo=solo, game=c.get("game"), host=None if solo else name)
             self.store = store
             try:
-                srv = ThreadingHTTPServer(("127.0.0.1" if solo else "0.0.0.0", self.port),
+                srv = QuietServer(("127.0.0.1" if solo else "0.0.0.0", self.port),
                                           make_handler(store, "" if solo else code, (DATA_DIR, dict(c))))
             except OSError as e:
                 raise RuntimeError(f"Port {self.port} ist belegt – läuft der Tracker schon? ({e})")

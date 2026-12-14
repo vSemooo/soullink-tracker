@@ -49,6 +49,42 @@ def start_session(cfg):
 _EMU_CACHE = {"t": 0, "v": {}}
 
 
+_PROBES = {}
+
+
+def _probe_3ds():
+    from azahar import AzaharRPC, TITLES
+    rpc = AzaharRPC(timeout=0.25)
+    rpc.connect()
+    return {"running": True, "game": TITLES.get(rpc.title)}
+
+
+def _probe_gba():
+    from mgba_client import MGBAClient
+    cli = MGBAClient(timeout=0.25)
+    code = cli.connect()
+    cli.close()
+    return {"running": True, "game": sl.GBA_CODES.get(code[:3])}
+
+
+def _bg_probe(key, fn):
+    """Emulator im Hintergrund abfragen und das letzte Ergebnis liefern – Verbindungsversuche können unter
+    Windows bis zu 2 s dauern, das darf das Startfenster nicht aufhalten."""
+    import threading
+    st = _PROBES.setdefault(key, {"busy": False, "t": 0.0, "v": {"running": False}})
+    if not st["busy"] and time.time() - st["t"] > 3:
+        st["busy"] = True
+
+        def work():
+            try:
+                v = fn()
+            except Exception:
+                v = {"running": False}
+            st.update(busy=False, t=time.time(), v=v)
+        threading.Thread(target=work, daemon=True).start()
+    return st["v"]
+
+
 _DS_GAME = {}      # Prozess-ID -> erkanntes DS-Spiel (Suche läuft im Hintergrund, dauert ein paar Sekunden)
 
 
@@ -88,21 +124,8 @@ def detect_emus():
             out["ds"]["game"] = _ds_game(pids[0][0])
     except Exception:
         pass
-    try:
-        from azahar import AzaharRPC, TITLES
-        rpc = AzaharRPC(timeout=0.25)
-        rpc.connect()
-        out["3ds"] = {"running": True, "game": TITLES.get(rpc.title)}
-    except Exception:
-        pass
-    try:
-        from mgba_client import MGBAClient
-        cli = MGBAClient(timeout=0.25)
-        code = cli.connect()
-        cli.close()
-        out["gba"] = {"running": True, "game": sl.GBA_CODES.get(code[:3])}
-    except Exception:
-        pass
+    out["3ds"] = _bg_probe("3ds", _probe_3ds)
+    out["gba"] = _bg_probe("gba", _probe_gba)
     _EMU_CACHE.update(t=time.time(), v=out)
     return out
 
@@ -122,7 +145,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+            pass                       # Seite wurde inzwischen geschlossen/neu geladen – egal
 
     def do_GET(self):
         if self.path.split("?")[0] in ("/", "/index.html"):   # auch /?stop=1 vom Zurück-Knopf
@@ -292,7 +318,7 @@ def serve():
     srv = None
     for port in range(8766, 8776):
         try:
-            srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+            srv = sl.QuietServer(("127.0.0.1", port), Handler)
             break
         except OSError:
             continue
