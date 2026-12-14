@@ -812,6 +812,7 @@ class Session:
         self._send = send
         if self.store is not None:
             self.store.local_dump = self.local_dump
+        if with_game:
             self.watcher = GameWatcher(send, self.profiles(), pid=c.get("pid"), emu_name=c.get("emu"), log=self.log,
                                        only_game=c.get("game"))
             self.watcher.start()
