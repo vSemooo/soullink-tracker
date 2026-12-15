@@ -34,12 +34,15 @@ BATTLE_LOC = (0x08803BEA, 0x08803DEA)   # Kampf-Ort (Orts-ID, u16) – zwei Kopi
 BALL_IDS = set(range(1, 17)) | set(range(492, 501)) | {576}
 
 # Statics (Ort-ID, Level) aus den Original-Spielen – der Randomizer ändert die Art, nicht Ort und Level.
-# Quelle: PKHeX-Begegnungstabellen. Mülltonnen (Verlassenes Hotel, Pokémon-Dorf) und Kecleon auf Route 119/120
-# fehlen absichtlich: dort gibt es wilde Pokémon mit gleichem Level.
+# Quelle: PKHeX-Begegnungstabellen. Mülltonnen (Verlassenes Hotel, Pokémon-Dorf) fehlen
+# absichtlich: dort gibt es wilde Pokémon mit gleichem Level.
 STATICS_XY = {(38, 15), (140, 70), (168, 70), (146, 70), (138, 50)}
 STATICS_ORAS = {(278, 40), (306, 40), (308, 40), (306, 50), (316, 70), (316, 80), (334, 50), (338, 50), (312, 50),
                 (348, 50), (344, 50), (336, 50), (342, 50), (176, 40), (196, 45), (302, 20), (304, 50),
                 (348, 45), (348, 40), (296, 45), (340, 50), (320, 30)}
+# Kecleon auf Route 119 und 120 (Lv. 30) – auf Wunsch als Static, obwohl man beim Surfen/Angeln dort
+# selten auch wilde Pokémon mit Lv. 30 treffen kann (die dann von Hand umtragen)
+STATICS_ORAS |= {(240, 30), (242, 30)}
 STATICS_AS = STATICS_ORAS | {(292, 40)}      # Lektrobal im Team-Aqua-Versteck
 STATICS_OR = STATICS_ORAS | {(314, 40)}      # Lektrobal im Team-Magma-Versteck
 
