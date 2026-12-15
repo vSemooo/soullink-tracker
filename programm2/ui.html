@@ -20,6 +20,7 @@ button{cursor:pointer}
 .logo i{width:18px;height:18px;border-radius:50%;background:linear-gradient(var(--red) 50%,#fff 50%);box-shadow:0 0 0 1px #555,inset 0 0 0 1px #0004}
 .chip{padding:5px 11px;border-radius:99px;background:#1a1f2e;color:#aab;font-size:12px;white-space:nowrap;border:0}
 .chip b{color:#fff}
+.frd{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.frd b.ok{color:var(--ok)}
 .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#555c72;margin-right:6px;vertical-align:1px}
 .dot.on{background:var(--ok)}.dot.bad{background:var(--bad)}.dot.mid{background:var(--gold)}
 .sp{flex:1}
@@ -165,7 +166,7 @@ tr:last-child td{border-bottom:0}
 .dhead img{width:56px;height:56px;image-rendering:pixelated;background:var(--card2);border-radius:10px}
 .dhead .t{font-weight:600}.dhead .s{font-size:12px;color:var(--mute)}
 .kv{font-size:12px;color:var(--mute)}.kv b{color:var(--ink);font-weight:500}
-table.stats{background:none;border:0;font-size:12px}
+table.stats{display:table;background:none;border:0;font-size:12px;margin-top:8px}
 table.stats th,table.stats td{padding:3px 8px;border-bottom:1px solid var(--line2)}
 table.stats tr.up td:first-child,table.stats tr.up td:last-child{color:var(--bad);font-weight:600}
 table.stats tr.dn td:first-child,table.stats tr.dn td:last-child{color:#6aa8ff;font-weight:600}
@@ -226,7 +227,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 let G={species:[],locations:[]},S=null,RUNS={manage:false,archived:[]};
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let page=store.get('v2_page','team'),filter='alle',openRow=null,bankOpen=null,teamOpen=null;
-let DV=Object.assign({wesen:true,iv:true,ev:true,wert:true,att:false,evo:true,extra:false},store.get('v2_detail',{}));
+let DV=Object.assign({wesen:true,freund:true,iv:true,ev:true,wert:true,att:false,evo:true,extra:false},store.get('v2_detail',{}));
 
 /* ---------- Grundlagen ---------- */
 const SPR={platin:'versions/generation-iv/platinum/',b2:'versions/generation-v/black-white/'};
@@ -495,10 +496,12 @@ function natInfo(n){if(n==null)return null;const up=1+((n/5)|0),dn=1+(n%5);retur
 const STN=['KP','Angriff','Verteidigung','Initiative','Sp.-Angriff','Sp.-Vert.'],SORD=[0,1,2,4,5,3];
 function evoCond(e){const [k,p]=e;const it=x=>(G.items||[])[x]||('Item '+x),mv=x=>(G.moves||[])[x]||('Attacke '+x),sp=x=>G.species[x]||('#'+x);const L=`Lv. ${p}`;
   return ({1:'Freundschaft',2:'Freundschaft (tagsüber)',3:'Freundschaft (nachts)',4:L,5:'Tausch',6:`Tausch mit ${it(p)}`,100:`Tausch gegen ${sp(p)}`,7:it(p),8:`${L}, Angriff > Vert.`,9:`${L}, Angriff = Vert.`,10:`${L}, Angriff < Vert.`,
-    16:`${it(p)} (nur ♂)`,17:`${it(p)} (nur ♀)`,18:`Lv.-Up, trägt ${it(p)} (tagsüber)`,19:`Lv.-Up, trägt ${it(p)} (nachts)`,20:`Lv.-Up, kennt ${mv(p)}`,21:`Lv.-Up mit ${sp(p)} im Team`,22:`${L} (nur ♂)`,23:`${L} (nur ♀)`})[k]||('Methode '+k)}
+    16:`${it(p)} (nur ♂)`,17:`${it(p)} (nur ♀)`,18:`Lv.-Up, trägt ${it(p)} (tagsüber)`,19:`Lv.-Up, trägt ${it(p)} (nachts)`,20:`Lv.-Up, kennt ${mv(p)}`,21:`Lv.-Up mit ${sp(p)} im Team`,24:'Lv.-Up mit freiem Platz im Team',25:'Lv.-Up beim Moosfelsen',26:'Lv.-Up beim Eisfelsen',22:`${L} (nur ♂)`,23:`${L} (nur ♀)`})[k]||('Methode '+k)}
 function evoHtml(m,cap){if(m.evo===undefined)return '';let h='';
   h+=(m.evo||[]).length?m.evo.map(e=>{const lvl=[4,8,9,10,22,23].includes(e[0])?e[1]:null;
-    const soon=lvl&&m.level?(lvl<=m.level?' <span class="soon">jetzt möglich</span>':` <span class="soon">in ${lvl-m.level} Lv.</span>`):'';
+    const fr=[1,2,3].includes(e[0])&&m.friendship!=null;
+    const soon=fr?(m.friendship>=220?' <span class="soon">bereit – beim nächsten Level-Up</span>':` <span class="soon" style="color:var(--mute)">ab 220 (noch ${220-m.friendship})</span>`)
+      :lvl&&m.level?(lvl<=m.level?' <span class="soon">jetzt möglich</span>':` <span class="soon">in ${lvl-m.level} Lv.</span>`):'';
     return `<div>→ <b>${esc(spName(e[2]))}</b>: ${esc(evoCond(e))}${soon}${lvl&&cap&&lvl>cap?' <span class="capover">über Cap</span>':''}</div>`}).join(''):'<div class="kv">Entwickelt sich nicht weiter</div>';
   const nm=m.next_moves||[];h+=nm.length?`<div class="kv">Neue Attacken: ${nm.map(x=>`<b>${esc((G.moves||[])[x[1]]||x[1])}</b> (Lv. ${x[0]})`).join(' · ')}</div>`:'';
   return `<div class="evo">${h}</div>`}
@@ -507,6 +510,8 @@ function monCard(m,cap){const x=areaOf(m.pid),c=x?colOf(x.a):'#3a4260',N=natInfo
   let h=`<div class="dmon${m.hp===0?' dead':''}" style="--c:${c}"><div class="dhead">${img(m.species)}<div><div class="t">${esc(m.nick||spName(m.species))}</div>
     <div class="s">${esc(spName(m.species))} · Lv. ${esc(m.level)}${m.maxhp?` · KP ${m.hp==null?'?':esc(m.hp)}/${esc(m.maxhp)}`:''}${x?' · '+esc(x.a.name):''}</div></div></div>`;
   if(DV.wesen&&N)h+=`<div class="kv">Wesen: <b>${esc(N.name)}</b>${N.up?'':' · neutral'}</div>`;
+  if(DV.freund&&m.friendship!=null&&!m.is_egg){const f=m.friendship,ok=f>=220;
+    h+=`<div class="kv frd">Freundschaft: <b${ok?' class="ok"':''}>${f}</b> / 255</div>`}
   if(DV.extra)h+=`<div class="kv">Fähigkeit: <b>${esc((G.abilities||[])[m.ability]||'–')}</b> · Item: <b>${esc(m.item?(G.items||[])[m.item]||m.item:'–')}</b></div>`;
   if((DV.iv||DV.ev||DV.wert)&&m.ivs){let t='<table class="stats"><thead><tr><th></th>'+(DV.iv?'<th>IS</th>':'')+(DV.ev?'<th>EV</th>':'')+(DV.wert?'<th>Wert</th>':'')+'</tr></thead><tbody>';
     for(const i of SORD){const cls=N&&DV.wesen?(i===N.up?'up':i===N.dn?'dn':''):'';const iv=m.ivs[i];
@@ -545,7 +550,7 @@ function renderFriedhof(){const rows=S.areas.filter(a=>a.status==='tot'||SLOTS()
   $('main').innerHTML=h}
 
 /* ---------- Details ---------- */
-const DT=[['wesen','Wesen'],['iv','IS'],['ev','EVs'],['wert','Werte'],['att','Attacken'],['evo','Entwicklung'],['extra','Fähigkeit & Item']];
+const DT=[['wesen','Wesen'],['freund','Freundschaft'],['iv','IS'],['ev','EVs'],['wert','Werte'],['att','Attacken'],['evo','Entwicklung'],['extra','Fähigkeit & Item']];
 function renderDetails(){const ks=SLOTS().filter(k=>S.players[k]);
   let h=`<h2 class="sec"><span>Team-Details</span><span class="toggles">${DT.map(([k,l])=>`<label><input type="checkbox" data-dv="${k}"${DV[k]?' checked':''}>${l}</label>`).join('')}</span></h2>`;
   if(!ks.length)h+='<div class="empty">Noch keine Spieler verbunden.</div>';
