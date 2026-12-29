@@ -510,6 +510,7 @@ class RunStore:
             if w and time.time() - w[1] < 20 and ev.get("kind") != "status":
                 return {"ignored": "anderes Spiel", "game": self.run.s.get("game")}   # nichts in den falschen Run
             r = self.run.apply(name, ev)
+            self.run.vs_check()
             if isinstance(r, dict):
                 r = dict(r, game=self.run.s.get("game"))
                 req = self.dump_pending.pop(name.lower(), None) if getattr(self, "dump_pending", None) else None
