@@ -328,7 +328,8 @@ function alertsHtml(){let h='';
   if(S.new_save){const n=esc(S.new_save.name);
     h+=`<div class="al q"><span><b>Neuer Spielstand bei ${n} erkannt</b> (andere Trainer-ID als in diesem Run). Bis du entscheidest, trägt der Tracker für ${n} nichts ein.</span>
       ${RUNS.manage?'<button class="btn pri" data-dlg="newrun">Neuen Run starten</button>':''}<button class="btn" data-act="samesave">Ist derselbe Run</button></div>`}
-  if(S.gameover)h+=`<div class="al bad"><span><b>Game Over:</b> ${esc(S.players[S.gameover.slot]?.name)} hat einen Kampf verloren. Nach Nuzlocke-Regeln ist der Run vorbei.</span><button class="btn" data-act="gameover">Weiterspielen</button></div>`;
+  if(S.gameover&&VS()){const t=teamOf(S.gameover.slot);h+=`<div class="al bad"><span><b>Game Over für Team ${esc(tName(t))}:</b> ${esc(S.players[S.gameover.slot]?.name)} hat einen Kampf verloren. Das Team startet neu (neue ROMs, neuer Spielstand) – das andere Team spielt weiter.</span><button class="btn pri" data-treset="${t[0]==='p1'?0:1}">Team neu starten</button><button class="btn" data-act="gameover">Weiterspielen</button></div>`}
+  else if(S.gameover)h+=`<div class="al bad"><span><b>Game Over:</b> ${esc(S.players[S.gameover.slot]?.name)} hat einen Kampf verloren. Nach Nuzlocke-Regeln ist der Run vorbei.</span><button class="btn" data-act="gameover">Weiterspielen</button></div>`;
   for(const pr of S.prompts){
     if(pr.kind==='shiny'){const nm=esc(pr.mon.nick||spName(pr.mon.species));const ot=SLOTS().find(o=>o!==pr.slot)||'p2';
       const opts=(pr.cands||[]).map(l=>{const a=S.areas.find(x=>x.label===l);if(!a)return '';const e=a[pr.slot],o=a[ot];
@@ -428,7 +429,7 @@ function teamRows(){
   return rows}
 function raceBar(){const R=S.race;if(!R)return '';const W=S.vs_win;
   const col=(t,i)=>`<div class="rteam${W&&W.team===i?' win':''}"><div class="rn">${W&&W.team===i?'🏆 ':''}Team ${i+1} · ${esc(t.name)}</div>
-    <div class="rs"><span><b>${t.badges}</b>/8 Orden</span><span><b>${t.links}</b> Paare</span><span><b class="d">${t.deaths}</b> Tode</span>${t.champ?'<span class="st fight">Champ besiegt</span>':''}</div></div>`;
+    <div class="rs"><span><b>${t.badges}</b>/8 Orden</span><span><b>${t.links}</b> Paare</span><span><b class="d">${t.deaths}</b> Tode</span>${t.restarts?`<span><b>${t.restarts}×</b> neu gestartet</span>`:''}${t.champ?'<span class="st fight">Champ besiegt</span>':''}</div></div>`;
   const lead=W?'':R[0].badges!==R[1].badges?R[R[0].badges>R[1].badges?0:1]:null;
   return `<div class="race"><div class="rh">${W?(W.why==='champ'?`Team ${W.team+1} hat das Rennen gewonnen!`:`Team ${2-W.team} ist raus – Team ${W.team+1} gewinnt`):'Wettrennen · wer zuerst den Champ besiegt'}${lead?` <span class="sub">· vorne: ${esc(lead.name)}</span>`:''}</div><div class="rg">${R.map(col).join('<div class="vs">vs</div>')}</div></div>`}
 function renderTeam(){$('main').innerHTML=alertsHtml()+raceBar()+perTeam(teamHtml)}
@@ -680,6 +681,7 @@ document.addEventListener('click',ev=>{
   const t=ev.target.closest('button');if(!t)return;const ds=t.dataset;
   if(ds.maxp){(S.vs?post({type:'vs_setup',off:true}):Promise.resolve()).then(()=>post({type:'max_players',n:+ds.maxp}));return}
   if(ds.vs){post({type:'vs_setup',seats:{}});return}
+  if(ds.treset!=null){if(t.dataset.sure){post({type:'team_reset',team:+ds.treset})}else{t.dataset.sure='1';t.textContent='Wirklich? Nochmal klicken';setTimeout(()=>{delete t.dataset.sure;t.textContent='Team neu starten'},4000)}return}
   if(ds.run==='new')runPost('/api/run_new',{});
   else if(ds.runfile)runPost('/api/run_restore',{file:ds.runfile});
   else if(ds.badge){const [k,n]=ds.badge.split('|');post({type:'badges',slot:k,n:+n})}
